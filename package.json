@@ -1,0 +1,10 @@
+{
+  "name": "tauritavern-guard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "find . -type f \\( -name '*.js' -o -name '*.mjs' \\) -print0 | xargs -0 -n1 node --check",
+    "test": "node --test tests/*.test.mjs"
+  }
+}
