@@ -6,3 +6,6 @@
 - 不接管聊天虚拟化、CodeMirror，不重写正则、预设或世界书列表。不劫持 fetch、不注册 Service Worker、不做后端插件或全局主题、不用 --tt-ime-bottom。优先 api.extension.store，回退 extension_settings / localStorage。CSS 相邻和通用兄弟组合符后必须是类、ID 或属性，不在大容器用 :has()。
 - 黑匣子和诊断严格白名单，禁止聊天、角色、人设、世界书正文、密钥、URL、原始异常信息。关键确认、错误、授权一律放行。禁止自动安装更新。
 - 每次完成本仓库的改动并通过检查后，提交并推送到 `origin/main`，确认远端与本地提交一致。
+- 轻舟弹窗及其子工具的样式全部隔离在 Shadow DOM 内，禁止使用 `:has()`。禁止暗色压屏遮罩，浅色遮罩透明或使用不超过 0.14 的白雾，深色黑色遮罩不透明度最多 0.18。
+- 移动端弹窗内的 `input`、`textarea` 和 `select` 至少 16px 字号及 40px 最小高度，避免 iOS 聚焦自动放大。桌面字号为 13.5–14px，输入控件圆角为 12–14px。
+- 弹窗打开后跟随 `visualViewport` 的 `resize` 和 `scroll` 更新位置与高度，关闭或进入安全模式时解绑。Shadow DOM 内 `focusin` 后在动画帧及 120ms 后将输入控件平滑滚入可视区。输入、聚焦和视口变化期间禁止重建整个弹窗。

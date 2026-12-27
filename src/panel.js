@@ -2,6 +2,7 @@ import {paint,palettes} from './theme.js';
 import {assign,organize,nativeTarget} from './ext-manager.js';
 import {label,recipe,parseRecipe,serialize} from './settings.js';
 import {noticePolicy,SCRIPT_NOTICE_ID} from './update-notice-guard.js';
+import {backupConfig,cleanSelectedConfig,formatConfigBytes,scanConfig} from './config-cleanup.js';
 
 const SVG_NS='http://www.w3.org/2000/svg';
 const ICONS={
@@ -65,8 +66,9 @@ const css=`
     --btn-bg:rgba(15,23,42,.05);
     --btn-hover:rgba(15,23,42,.09);
     --btn-border:rgba(15,23,42,.09);
-    --input-bg:rgba(15,23,42,.038);
-    --backdrop:rgba(15,23,42,.36);
+    --input-bg:rgba(15,23,42,.035);
+    --input-shadow:inset 0 1px 2px rgba(15,23,42,.05);
+    --backdrop:transparent;
     --ok-bg:rgba(16,185,129,.12);
     --ok-fg:#047857;
     --warn-bg:rgba(245,158,11,.14);
@@ -100,7 +102,8 @@ const css=`
     --btn-hover:rgba(255,255,255,.14);
     --btn-border:rgba(255,255,255,.11);
     --input-bg:rgba(255,255,255,.06);
-    --backdrop:rgba(0,0,0,.56);
+    --input-shadow:inset 0 1px 2px rgba(0,0,0,.12);
+    --backdrop:rgba(0,0,0,.18);
     --ok-bg:rgba(52,211,153,.15);
     --ok-fg:#6ee7b7;
     --warn-bg:rgba(251,191,36,.15);
@@ -112,16 +115,17 @@ const css=`
 *{box-sizing:border-box}
 .skiff-ico{flex-shrink:0;display:inline-block;vertical-align:middle}
 .skiff-backdrop{
-    position:fixed;inset:0;z-index:2147483000;
+    position:fixed;inset-inline:0;top:var(--skiff-viewport-top,0px);
+    height:var(--skiff-viewport-height,100dvh);z-index:2147483000;
     display:flex;align-items:center;justify-content:center;
-    padding:20px;background:var(--backdrop);
+    padding:0 20px;background:var(--backdrop);
 }
 .skiff-modal{
-    width:min(620px,100%);height:min(640px,82vh);max-height:82vh;
+    width:min(620px,100%);height:min(640px,calc(100% - 24px));
     display:flex;flex-direction:column;overflow:hidden;
     border-radius:24px;background:var(--shell-bg);
     border:1px solid var(--shell-border);
-    box-shadow:var(--card-hi),0 24px 60px rgba(0,0,0,.20);
+    box-shadow:var(--card-hi),0 18px 52px rgba(15,23,42,.13),0 5px 16px rgba(15,23,42,.06);
     color:var(--fg);overflow-wrap:anywhere;
 }
 .skiff-native-shell{
@@ -243,30 +247,30 @@ const css=`
     background:rgba(var(--accent),.14);border-color:rgba(var(--accent),.44);
     color:rgb(var(--accent));font-weight:600;
 }
+.skiff-btn:disabled{opacity:.5;cursor:not-allowed}
 .skiff-btn.sm{min-height:28px;padding:3px 10px;font-size:12px}
 .skiff-btn.danger-ghost{
     background:transparent;border-color:var(--danger-border);color:var(--danger-fg);
 }
 .skiff-btn.danger-ghost:hover{background:var(--danger-bg)}
 .skiff-select,.skiff-input,.skiff-textarea{
-    font:inherit;font-size:13px;color:var(--fg);
-    background:var(--input-bg);border:1px solid var(--btn-border);
-    border-radius:11px;padding:6px 10px;min-height:34px;min-width:0;max-width:100%;
+    font:inherit;font-size:13.5px;color:var(--fg);
+    background:var(--input-bg);border:1px solid var(--btn-border);box-shadow:var(--input-shadow);
+    border-radius:13px;padding:6px 10px;min-height:34px;min-width:0;max-width:100%;
     accent-color:rgb(var(--accent));
 }
 .skiff-select{cursor:pointer}
 .skiff-select.pill{
-    font-size:11.5px;font-weight:500;min-height:26px;padding:2px 8px;
-    border-radius:999px;background:var(--track-bg);border-color:transparent;
+    font-weight:500;min-height:32px;padding:3px 9px;
     color:var(--fg-muted);max-width:104px;
 }
 .skiff-select.pill.is-active{
     background:rgba(var(--accent),.13);color:rgb(var(--accent));font-weight:600;
 }
 .skiff-select.pill:hover{background:var(--btn-hover);color:var(--fg)}
-.skiff-select:focus-visible,.skiff-input:focus-visible,.skiff-textarea:focus-visible{
+.skiff-select:focus,.skiff-input:focus,.skiff-textarea:focus,.skiff-color-input:focus{
     outline:none;border-color:rgb(var(--accent));
-    box-shadow:0 0 0 2px rgba(var(--accent),.20);
+    box-shadow:var(--input-shadow),0 0 0 3px rgba(var(--accent),.16);
 }
 .skiff-input.grow{flex:1 1 130px;width:100%}
 .skiff-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
@@ -275,8 +279,8 @@ const css=`
     position:absolute;left:10px;top:50%;transform:translateY(-50%);
     color:var(--fg-faint);pointer-events:none;
 }
-.skiff-search-wrap .skiff-input{width:100%;padding-left:31px;min-height:32px;border-radius:999px}
-.skiff-textarea{width:100%;min-height:88px;resize:vertical;margin-top:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.skiff-search-wrap .skiff-input{width:100%;padding-left:31px;min-height:34px}
+.skiff-textarea{width:100%;min-height:88px;resize:vertical;margin-top:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px}
 .skiff-switch{
     position:relative;display:inline-flex;align-items:center;cursor:pointer;flex-shrink:0;
 }
@@ -430,8 +434,8 @@ const css=`
 .skiff-swatch.is-active{border-color:rgb(var(--accent));box-shadow:0 0 0 1.5px rgba(var(--accent),.32)}
 .skiff-swatch-dot{width:11px;height:11px;border-radius:999px;flex-shrink:0}
 .skiff-color-input{
-    width:34px;height:30px;padding:2px;border-radius:999px;
-    border:1px solid var(--btn-border);background:var(--btn-bg);cursor:pointer;
+    width:34px;height:34px;padding:2px;border-radius:13px;
+    border:1px solid var(--btn-border);background:var(--input-bg);box-shadow:var(--input-shadow);cursor:pointer;
 }
 .skiff-empty{font-size:12.5px;color:var(--fg-muted);padding:10px 2px;text-align:center}
 .skiff-footer{
@@ -452,7 +456,6 @@ const css=`
     padding:4px 2px;list-style:none;display:flex;align-items:center;justify-content:space-between;
 }
 @supports (backdrop-filter:blur(2px)){
-    .skiff-backdrop{-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
     .skiff-modal{-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
 }
 @supports (-webkit-touch-callout:none){
@@ -470,16 +473,14 @@ const css=`
     .skiff-modal,.skiff-native-shell{background:var(--shell-solid) !important}
 }
 @media (pointer:coarse){
-    .skiff-select,.skiff-input,.skiff-textarea{font-size:16px}
-    .skiff-select.pill{font-size:12px}
     .skiff-btn{min-height:36px}
     .skiff-btn.sm{min-height:30px}
     .skiff-icon-btn{width:34px;height:34px;min-height:34px}
     .skiff-icon-btn.mini{width:28px;height:28px;min-height:28px}
 }
 @media (max-width:639px){
-    .skiff-backdrop{align-items:center;justify-content:center;padding:14px 12px}
-    .skiff-modal{width:100%;height:min(76dvh,660px);max-height:84dvh;border-radius:22px}
+    .skiff-backdrop{padding-inline:12px}
+    .skiff-modal{width:100%;border-radius:22px}
     .skiff-header{padding:12px 14px 8px}
     .skiff-nav-wrap{padding:0 14px 10px}
     .skiff-main{padding:0 14px 12px}
@@ -493,14 +494,17 @@ const css=`
     .skiff-metric-val{font-size:18px}
     .skiff-tab{font-size:12px;padding:5px 2px}
 }
-@media (max-height:500px){
-    .skiff-backdrop{align-items:center;padding:8px}
-    .skiff-modal{height:90dvh;max-height:94dvh;border-radius:18px}
-    .skiff-header{padding:8px 14px 6px}
-    .skiff-nav-wrap{padding:0 14px 8px}
-    .skiff-main{padding:0 14px 8px;gap:8px}
-    .skiff-footer{padding:7px 14px}
+.skiff-modal :is(input,textarea,select){font-size:13.5px}
+@media (pointer:coarse), (max-width:639px){
+    .skiff-modal :is(input,textarea,select){font-size:16px!important;min-height:40px!important}
+    .skiff-modal .skiff-textarea{height:88px}
 }
+:host([data-skiff-compact]) .skiff-backdrop{padding-inline:8px}
+:host([data-skiff-compact]) .skiff-modal{border-radius:18px}
+:host([data-skiff-compact]) .skiff-header{padding:8px 14px 6px}
+:host([data-skiff-compact]) .skiff-nav-wrap{padding:0 14px 8px}
+:host([data-skiff-compact]) .skiff-main{padding:0 14px 8px;gap:8px}
+:host([data-skiff-compact]) .skiff-footer{padding:7px 14px}
 `;
 
 function tag(parent,name,text='',cls='') {
@@ -1054,9 +1058,127 @@ function notices(main,s) {
     }
 }
 
+function configCleanup(main,s) {
+    const box=card(main,'配置清理','逐项检查疑似残留。删除前可保存所选配置的本地备份。');
+    const filters=tag(box,'div','','skiff-toolbar');
+    const search=input(filters,'搜索配置键');
+    const filter=tag(filters,'label','','skiff-row-actions');
+    const residual=tag(filter,'input');
+    residual.type='checkbox';
+    tag(filter,'span','仅看疑似残留');
+    const scan=button(filters,'重新扫描',rescan,'sm');
+    const summary=tag(box,'p','','skiff-card-sub');
+    summary.setAttribute('role','status');
+    const actions=tag(box,'div','','skiff-quick-bar');
+    const exportButton=button(actions,'导出所选备份 JSON',download,'sm');
+    const deleteButton=button(actions,'清理所选（0 项）',confirm,'danger-ghost sm');
+    const confirmation=tag(box,'div');
+    const list=tag(box,'div','','skiff-list');
+    const selection=new Set();
+    let snapshot,busy=false;
+    const labels={core:'核心保护',installed:'已安装',residual:'疑似残留'};
+
+    function rescan() {
+        selection.clear();
+        confirmation.replaceChildren();
+        try {
+            const {ctx,installed}=s.configContext();
+            snapshot=scanConfig(ctx,installed);
+        } catch {
+            snapshot={reason:'无法读取宿主配置。请稍后重新扫描。',rows:[]};
+        }
+        summary.textContent=snapshot.reason||`共 ${snapshot.rows.length} 项配置。疑似残留仅代表未匹配到安装清单。`;
+        renderRows();
+    }
+
+    function updateActions() {
+        deleteButton.textContent=`清理所选（${selection.size} 项）`;
+        exportButton.disabled=deleteButton.disabled=busy || !selection.size || !!snapshot.reason;
+        scan.disabled=busy;
+    }
+
+    function renderRows() {
+        list.replaceChildren();
+        const query=search.value.trim().toLowerCase();
+        const rows=snapshot.rows.filter(row=>(!residual.checked||row.kind==='residual')&&row.key.toLowerCase().includes(query));
+        if(!rows.length) tag(list,'div','没有匹配的配置键','skiff-empty');
+        for(const {key,bytes,kind,selectable} of rows) {
+            const row=tag(list,'label','','skiff-row');
+            const checkbox=tag(row,'input');
+            checkbox.type='checkbox';
+            checkbox.checked=selection.has(key);
+            checkbox.disabled=busy||!selectable;
+            checkbox.setAttribute('aria-label','勾选配置 '+key);
+            checkbox.onchange=()=>{
+                if(checkbox.checked) selection.add(key);
+                else selection.delete(key);
+                confirmation.replaceChildren();
+                updateActions();
+            };
+            const info=tag(row,'div','','skiff-row-info');
+            tag(info,'div',key,'skiff-row-title');
+            tag(info,'div',formatConfigBytes(bytes),'skiff-row-desc');
+            tag(row,'span',labels[kind]+(kind==='residual'&&!selectable?' · 只读':''),'skiff-pill '+(kind==='residual'?'warn':'neutral'));
+        }
+        updateActions();
+    }
+
+    function download() {
+        try {
+            const {ctx,installed}=s.configContext();
+            const json=backupConfig(ctx,installed,selection,snapshot.source);
+            const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));
+            const link=tag(box,'a');
+            link.href=url;
+            link.download='skiff-config-backup.json';
+            try {link.click();}
+            finally {link.remove();s.releaseBackupUrl(url);}
+            s.tell(`已下载 ${selection.size} 项配置备份`);
+        } catch {
+            s.tell('无法导出所选配置，请重新扫描后重试。');
+        }
+    }
+
+    function confirm() {
+        if(!selection.size||busy||snapshot.reason) return;
+        const keys=[...selection];
+        confirmation.replaceChildren();
+        const list=tag(confirmation,'div','','skiff-banner danger');
+        const text=tag(list,'div','','skiff-banner-body');
+        tag(text,'div',`确认删除 ${keys.length} 项配置？`,'skiff-row-title');
+        tag(text,'p',keys.join('、'),'skiff-card-sub');
+        tag(text,'p','如需保留，请先导出所选备份。','skiff-card-sub');
+        const controls=tag(list,'div','','skiff-row-actions');
+        button(controls,'取消',()=>confirmation.replaceChildren(),'sm');
+        button(controls,'确认清理',()=>remove(keys),'danger-ghost sm');
+    }
+
+    async function remove(keys) {
+        if(busy) return;
+        busy=true;
+        confirmation.replaceChildren();
+        renderRows();
+        try {
+            const {ctx,installed}=s.configContext();
+            const {count,bytes}=await cleanSelectedConfig(ctx,installed,keys,snapshot.source);
+            if(box.isConnected) s.tell(`已清理 ${count} 项，预计释放 ${formatConfigBytes(bytes)}，已请求宿主保存`);
+        } catch {
+            if(box.isConnected) s.tell('配置已变更、受保护或保存失败，请重新扫描核对。');
+        } finally {
+            busy=false;
+            if(box.isConnected) rescan();
+        }
+    }
+
+    search.oninput=renderRows;
+    residual.onchange=renderRows;
+    rescan();
+}
+
 const TOOLS=[
     {id:'ext',label:'扩展分组',ico:'layers',render:(m,s)=>manager(m,s,false)},
     {id:'notice',label:'通知拦截',ico:'bell',badge:s=>s.ledger.inbox.length,render:notices},
+    {id:'cleanup',label:'配置清理',ico:'trash',render:configCleanup},
 ];
 
 function toolsTab(main,s) {
@@ -1072,7 +1194,7 @@ function toolsTab(main,s) {
         tag(pill,'span',t.label);
         const count=t.badge?.(s)||0;
         if(count) tag(pill,'span',String(count),'skiff-pill neutral');
-        pill.onclick=()=>{s.tool=t.id;s.draw();};
+        pill.onclick=()=>{s.tool=t.id;s.draw(true);};
     }
     active.render(main,s);
 }
@@ -1185,7 +1307,7 @@ export function panel(host,s,native=false) {
         tab.type='button';
         tab.setAttribute('role','tab');
         tab.setAttribute('aria-selected',String(s.page===title));
-        tab.onclick=()=>{s.page=title;s.draw();};
+        tab.onclick=()=>{s.page=title;s.draw(true);};
     }
 
     const main=tag(modal,'main','','skiff-main');

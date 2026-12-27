@@ -7,6 +7,7 @@ import {catalog,checkVersions,enhance,targets} from './src/ext-manager.js';
 import {guard,sanitizeLedger,SCRIPT_NOTICE_ID} from './src/update-notice-guard.js';
 import {panel} from './src/panel.js';
 import {installMobileEditor} from './src/mobile-editor.js';
+import {bindModalViewport} from './src/modal-viewport.js';
 
 const SVG_NS='http://www.w3.org/2000/svg';
 let session, persistSafety, activeModal;
@@ -75,7 +76,14 @@ export async function enable(win=window,explicit=true) {
     hostEl.id='tauritavern-guard';
     const popups=new Set();
     let controller,controls,recorder,events=ring(log),readLog=()=>events;
-    let escHandler=null;
+    let escHandler=null, modalLife, redrawPending=false;
+    const backupUrls=new Map();
+
+    function releaseBackupUrl(url) {
+        clearTimeout(backupUrls.get(url));
+        backupUrls.delete(url);
+        win.URL.revokeObjectURL(url);
+    }
 
     function detachEsc() {
         if(escHandler) {
@@ -91,8 +99,19 @@ export async function enable(win=window,explicit=true) {
         stop:disable,
         view:()=>s.p.groupsOn?s.p:{...s.p,groups:[]},
         events:()=>readLog(),
+        releaseBackupUrl(url) {
+            backupUrls.set(url,win.setTimeout(()=>releaseBackupUrl(url),1000));
+        },
+        configContext() {
+            const ids=host.extensionNames;
+            const types=Object.keys(host.extensionTypes||{});
+            return {
+                ctx:win.SillyTavern?.getContext?.(),
+                installed:ids?.length||types.length ? new Set([...catalog(host).keys(),...(ids||[]),...types]) : null,
+            };
+        },
         open() {
-            if(life.closed) return;
+            if(life.closed||s.isOpen) return;
             s.isOpen=true;
             refresh();
             if(!hostEl.isConnected) document.body.append(hostEl);
@@ -103,15 +122,29 @@ export async function enable(win=window,explicit=true) {
                 win.addEventListener('keydown',escHandler,true);
             }
             s.draw();
+            modalLife=lifetime();
+            modalLife.add(()=>{for(const url of backupUrls.keys()) releaseBackupUrl(url);});
+            bindModalViewport(modalLife,hostEl,win);
+            modalLife.listen(hostEl.shadowRoot,'focusout',()=>{
+                if(redrawPending) modalLife.frame(()=>{if(redrawPending) s.draw();});
+            });
         },
         close() {
             s.isOpen=false;
+            redrawPending=false;
+            modalLife?.stop();
+            modalLife=null;
             detachEsc();
             hostEl.remove();
         },
-        draw() {
+        draw(force=false) {
             if(life.closed) return;
-            if(s.isOpen&&hostEl.isConnected) panel(hostEl,s,false);
+            if(s.isOpen&&hostEl.isConnected) {
+                const active=hostEl.shadowRoot?.activeElement;
+                redrawPending=!force && !!active?.matches('input:not([type="checkbox"],[type="color"],[type="radio"]),textarea,select');
+                if(!redrawPending) panel(hostEl,s,false);
+                else s.tell(s.message);
+            }
             for(const popup of popups) {
                 if(!popup.isConnected) popups.delete(popup);
                 else panel(popup,s,true);
@@ -220,8 +253,7 @@ export async function enable(win=window,explicit=true) {
         controller?.abort();
         controls?.stop();
         recorder?.stop();
-        detachEsc();
-        hostEl.remove();
+        s.close();
         menuItem.remove();
     });
     refresh();

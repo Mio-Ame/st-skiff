@@ -43,6 +43,26 @@ try {
    check(document.body.innerHTML===original&&!document.head.querySelector('style'),'residue '+key);
  }
  window.__TAURITAVERN__={version:'2.5.1'};
+ const viewport=new EventTarget();
+ const listeners=new Map();
+ const realAdd=viewport.addEventListener.bind(viewport);
+ const realRemove=viewport.removeEventListener.bind(viewport);
+ viewport.addEventListener=(name,handler)=>{
+   if(!listeners.has(name)) listeners.set(name,new Set());
+   listeners.get(name).add(handler);
+   realAdd(name,handler);
+ };
+ viewport.removeEventListener=(name,handler)=>{
+   listeners.get(name)?.delete(handler);
+   realRemove(name,handler);
+ };
+ Object.assign(viewport,{offsetTop:0,height:innerHeight});
+ Object.defineProperty(window,'visualViewport',{configurable:true,value:viewport});
+ const extensionSettings={memory:{secret:'memory-secret'},demo_settings:{secret:'demo-secret'},
+   old_large:{secret:'old-config-secret'},old_small:1};
+ let saves=0;
+ const ctx={extensionSettings,saveSettingsDebounced(){saves++;}};
+ window.SillyTavern={getContext:()=>ctx};
  const {enable,disable}=await import('./scripts/extensions/third-party/st-skiff/index.js');
  await tick();
  check(document.querySelector('#extensions_settings').children.length===0,'no settings mount');
@@ -59,6 +79,7 @@ try {
  window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
  await tick();
  check(!document.querySelector('#tauritavern-guard'),'escape close');
+ check([...listeners.values()].every(items=>!items.size),'viewport listeners detached on close');
  menuItem.click();
  await tick();
  check(panel(),'reopen modal');
@@ -78,6 +99,10 @@ try {
    }
  }
  click('设置'); click('低内存 iOS');
+ click('深色');
+ check(getComputedStyle(panel().querySelector('.skiff-backdrop')).backgroundColor==='rgba(0, 0, 0, 0.18)','dark backdrop ceiling');
+ click('浅色');
+ check(getComputedStyle(panel().querySelector('.skiff-backdrop')).backgroundColor==='rgba(0, 0, 0, 0)','clear light backdrop');
  click('工具');
  check(panel().textContent.includes('OnlyRegistry'),'real host module');
  const fallback=panel().textContent.includes('请打开宿主');
@@ -95,16 +120,84 @@ try {
  panel().querySelector('input[type=checkbox]').click();
  const demoSelect=panel().querySelector('select[aria-label="Demo 通知策略"]');
  check(demoSelect,'direct extension notice select');
+ if(matchMedia('(pointer: coarse), (max-width: 639px)').matches) {
+   for(const control of [demoSelect,panel().querySelector('[aria-label="筛选扩展或脚本"]')]) {
+     check(getComputedStyle(control).fontSize==='16px'&&getComputedStyle(control).minHeight==='40px','mobile pills and search retain 16px');
+   }
+ }
  demoSelect.value='inbox';demoSelect.dispatchEvent(new Event('change'));
  const scriptSelect=panel().querySelector('select[aria-label="酒馆助手脚本 通知策略"]');
  check(scriptSelect,'script notice select');
  scriptSelect.value='mute';scriptSelect.dispatchEvent(new Event('change'));
+ const noticeSearch=panel().querySelector('[aria-label="筛选扩展或脚本"]');
+ noticeSearch.focus();
  const container=document.querySelector('#toast-container');
  container.innerHTML='<div class="toast-info">Demo 有新版本</div><div class="toast-info">酒馆助手 脚本「状态栏」有新版本</div><div class="toast-info">授权 Demo 有新版本</div>';
  await tick();
  check(container.children.length===1&&container.textContent.startsWith('授权'),'toast filter');
+ check(panel().activeElement===noticeSearch,'background updates keep focused search');
+ noticeSearch.blur();
+ await tick();
  check(panel().textContent.includes('放行提示'),'inbox');
  container.replaceChildren();
+ click('工具'); click('配置清理');
+ const backdrop=panel().querySelector('.skiff-backdrop');
+ check(panel().querySelectorAll('.skiff-nav button').length===4,'cleanup is a tool, no top-level tab');
+ check(!panel().textContent.includes('old-config-secret'),'configuration values are private');
+ const field=panel().querySelector('[aria-label="搜索配置键"]');
+ if(matchMedia('(pointer: coarse), (max-width: 639px)').matches) {
+   check(getComputedStyle(field).fontSize==='16px'&&getComputedStyle(field).minHeight==='40px','mobile input style');
+ } else check(getComputedStyle(field).fontSize==='13.5px','desktop input size');
+ const checkBox=key=>panel().querySelector('[aria-label="勾选配置 '+key+'"]');
+ check(checkBox('memory').disabled&&checkBox('demo_settings').disabled,'protected config checkboxes');
+ const seenScroll=[];
+ field.scrollIntoView=opts=>seenScroll.push(opts);
+ field.focus();
+ field.value='old_';
+ field.dispatchEvent(new Event('input',{bubbles:true}));
+ check(checkBox('old_large')&&!checkBox('memory'),'live filter');
+ viewport.height=310;
+ viewport.offsetTop=42;
+ viewport.dispatchEvent(new Event('resize'));
+ viewport.dispatchEvent(new Event('scroll'));
+ await new Promise(resolve=>setTimeout(resolve,180));
+ check(panel().querySelector('.skiff-backdrop')===backdrop&&panel().activeElement===field&&field.value==='old_','keyboard keeps focused DOM');
+ const viewportRect=backdrop.getBoundingClientRect();
+ const dialogRect=panel().querySelector('.skiff-modal').getBoundingClientRect();
+ check(viewportRect.top===42&&viewportRect.height===310&&dialogRect.height===286,'keyboard viewport size and offset');
+ check(seenScroll.length>=2&&seenScroll.every(o=>o.block==='center'&&o.behavior==='smooth'),'focus scroll animation and settling');
+ viewport.height=innerHeight;
+ viewport.offsetTop=0;
+ viewport.dispatchEvent(new Event('resize'));
+ await tick();
+ field.blur();
+ checkBox('old_large').click();
+ let backup;
+ const capture=e=>{
+   const anchor=e.composedPath().find(n=>n.tagName==='A'&&n.download==='skiff-config-backup.json');
+   if(!anchor) return;
+   e.preventDefault();
+   backup=fetch(anchor.href).then(r=>r.json());
+ };
+ document.addEventListener('click',capture);
+ click('导出所选备份 JSON');
+ const exported=await backup;
+ document.removeEventListener('click',capture);
+ check(Object.keys(exported).join()==='old_large'&&exported.old_large.secret==='old-config-secret','only selected configuration exported');
+ const savesBefore=saves;
+ click('清理所选（1 项）');
+ check(Object.hasOwn(extensionSettings,'old_large')&&saves===savesBefore,'first click cannot delete');
+ click('取消');
+ check(Object.hasOwn(extensionSettings,'old_large'),'cancel leaves configuration');
+ click('清理所选（1 项）');click('确认清理');
+ await tick();
+ check(!Object.hasOwn(extensionSettings,'old_large')&&extensionSettings.old_small===1&&extensionSettings.memory.secret==='memory-secret'&&saves===savesBefore+1,'only selected key deleted and saved');
+ check(panel().querySelector('output').textContent.includes('预计释放'),'shows estimated freed bytes');
+ const saveSettingsDebounced=ctx.saveSettingsDebounced;
+ ctx.saveSettingsDebounced=null;
+ click('重新扫描');
+ check(checkBox('old_small').disabled&&panel().textContent.includes('只读或保存接口不可用'),'read-only context cannot select or delete');
+ ctx.saveSettingsDebounced=saveSettingsDebounced;
  click('体检');click('开始体检');
  check(panel().querySelectorAll('.skiff-metric').length===4,'health 2x2 metrics');
  check(panel().querySelector('.skiff-detail'),'expandable health detail');
@@ -115,6 +208,7 @@ try {
  click('安全模式'); disable();
  await tick();
  check(document.body.innerHTML===original&&!document.head.querySelector('style'),'global residue');
+ check([...listeners.values()].every(items=>!items.size),'viewport listeners detached in safety mode');
  await enable(window,false);await tick();
  check(!document.querySelector('#tauritavern-guard-menu-item'),'persistent safety');
  await enable();await enable();await tick();
@@ -215,7 +309,7 @@ try {
 } catch(err) {document.title='FAIL '+err.message}
 </script>`;
 const browser=process.env.SKIFF_CHROMIUM||'chromium';
-test('真实 DOM 下四栏导航、诊断快捷开关、通知拦截、长文本编辑与全局清理',async t=>{
+test('真实 DOM 下四栏导航、配置清理、键盘视口、通知、长文本编辑与全局清理',async t=>{
     const script=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
     execFileSync(process.execPath,['--input-type=module','--check'],{input:script});
     const profile=mkdtempSync(join(tmpdir(),'skiff-'));

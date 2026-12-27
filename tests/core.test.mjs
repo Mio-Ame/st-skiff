@@ -7,6 +7,7 @@ import {detect,radius,formatReport} from '../src/diagnostics.js';
 import {assign,targets,organize,checkVersions} from '../src/ext-manager.js';
 import {decide,identify,sanitizeLedger} from '../src/update-notice-guard.js';
 import {lifetime} from '../src/lifetime.js';
+import {backupConfig,cleanSelectedConfig,estimateEntryBytes,formatConfigBytes,scanConfig} from '../src/config-cleanup.js';
 
 test('全色板与极端色对比度，色相通道次序一致',()=>{
     for(const hex of [...Object.values(palettes),'#000000','#ffffff','#ff0000','#ffff00','#00ffff','#0000ff','#00ff00','#ff00ff'])
@@ -181,4 +182,59 @@ test('恶意日志、负数与大数仍有严格体积边界',()=>{
     assert.equal(dirty.length,30);
     assert.ok(Buffer.byteLength(JSON.stringify(dirty))<10000);
     assert.ok(dirty.every(e=>e.value<=9999999));
+});
+
+
+test('配置清理按 UTF-8 序列化估算 B、KB 和 MB',()=>{
+    assert.equal(estimateEntryBytes('名',{值:'中文🧪'}),Buffer.byteLength('"名":{"值":"中文🧪"}'));
+    assert.equal(formatConfigBytes(255),'255 B');
+    assert.equal(formatConfigBytes(1536),'1.50 KB');
+    assert.equal(formatConfigBytes(1024**2),'1.00 MB');
+});
+
+test('配置扫描保护内置及已安装扩展，仅返回元数据',()=>{
+    const keys=['disabledExtensions','api','memory','regex','tts','translate','variables','vectors',
+        'caption','expressions','gallery','quickReply','sd','chromadb','summarize','tauritavern-guard',
+        'tauritavern-guard.prefs','api_key','regex_presets','note'];
+    const settings=Object.fromEntries(keys.map(key=>[key,'secret-config-contents']));
+    Object.assign(settings,{demoTools_settings:{private:'secret-config-contents'},'st-extra.cache':{},demoToolsConfig:{},
+        orphanSmall:1,orphanLarge:'long'.repeat(100)});
+    Object.defineProperty(settings,'unsafeGetter',{enumerable:true,get(){throw Error('不应读取访问器');}});
+    const installed=['third-party/Demo-Tools','St-Extra'];
+    const snapshot=scanConfig({extensionSettings:settings,saveSettingsDebounced(){}},installed);
+    const {rows}=snapshot;
+    assert.deepEqual(rows.slice(0,2).map(row=>row.key),['orphanLarge','orphanSmall']);
+    for(const key of keys) assert.equal(rows.find(row=>row.key===key).kind,'core',key);
+    assert.equal(rows.find(row=>row.key==='demoTools_settings').kind,'installed');
+    assert.equal(rows.find(row=>row.key==='st-extra.cache').kind,'installed');
+    assert.equal(rows.find(row=>row.key==='demoToolsConfig').kind,'installed');
+    assert.deepEqual(rows.filter(row=>row.selectable).map(row=>row.key),['orphanLarge','orphanSmall']);
+    assert.ok(!JSON.stringify(rows).includes('secret-config-contents'));
+    assert.ok(scanConfig({extensionSettings:settings},installed).reason);
+    assert.ok(scanConfig({extensionSettings:settings,saveSettingsDebounced(){}},null).reason);
+    assert.ok(scanConfig({extensionSettings:Object.freeze({a:1}),saveSettingsDebounced(){}},installed).reason);
+});
+
+test('备份及清理只处理手动选择的键，且提交前重新验证保护状态',async()=>{
+    const settings={orphanA:{private:1},orphanB:['keep'],disabledExtensions:[]};
+    let saves=0;
+    const ctx={extensionSettings:settings,saveSettingsDebounced(){saves++;assert.equal(this,ctx);}};
+    assert.deepEqual(JSON.parse(backupConfig(ctx,[],['orphanA'],settings)),{orphanA:{private:1}});
+    await assert.rejects(cleanSelectedConfig(ctx,['Orphan-A'],['orphanA'],settings),/受保护/);
+    await assert.rejects(cleanSelectedConfig(ctx,[],['orphanA','disabledExtensions'],settings),/受保护/);
+    await assert.rejects(cleanSelectedConfig(ctx,[],['orphanA'],{}),/重新扫描/);
+    assert.equal(saves,0);
+    const bytes=estimateEntryBytes('orphanA',settings.orphanA);
+    assert.deepEqual(await cleanSelectedConfig(ctx,[],['orphanA','orphanA'],settings),{count:1,bytes});
+    assert.deepEqual(settings,{orphanB:['keep'],disabledExtensions:[]});
+    assert.equal(saves,1);
+});
+
+test('宿主保存失败时恢复已删除配置',async()=>{
+    const settings={old:{a:true},preserved:'other'};
+    const before=Object.getOwnPropertyDescriptor(settings,'old');
+    await assert.rejects(cleanSelectedConfig({extensionSettings:settings,saveSettingsDebounced(){throw Error('private');}},
+        [],['old'],settings),/保存请求失败/);
+    assert.deepEqual(Object.getOwnPropertyDescriptor(settings,'old'),before);
+    assert.equal(settings.preserved,'other');
 });
