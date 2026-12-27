@@ -5,7 +5,7 @@ const typography = [
     'overflowWrap','wordBreak','lineBreak','hyphens','paddingTop','paddingRight','paddingBottom','paddingLeft',
 ];
 
-export function measureCaret(field, start, end=start, clientPoint) {
+export function measureCaret(field, index) {
     const doc = field.ownerDocument;
     if (!field.clientWidth) return null;
     const mirror = doc.createElement('div');
@@ -23,18 +23,13 @@ export function measureCaret(field, start, end=start, clientPoint) {
         const bounds = mirror.getBoundingClientRect();
         const range = doc.createRange();
         const length = field.value.length;
-        range.setStart(text, Math.min(start,length));
-        range.setEnd(text, Math.min(end,length));
-        if (clientPoint) {
-            const rect = field.getBoundingClientRect();
-            const x = clientPoint.x - rect.left - field.clientLeft + field.scrollLeft + bounds.left;
-            const y = clientPoint.y - rect.top - field.clientTop + field.scrollTop + bounds.top;
-            return Array.from(range.getClientRects()).some(r=>x>=r.left && x<=r.right && y>=r.top && y<=r.bottom);
-        }
-        let rect = range.getClientRects()[0];
-        if (!rect) {
-            range.setEnd(text, Math.min(start,length)+1);
-            rect = range.getClientRects()[0];
+        const offset=Math.min(index,length);
+        range.setStart(text,offset);
+        range.collapse(true);
+        let rect=range.getClientRects()[0];
+        if(!rect) {
+            range.setEnd(text,offset+1);
+            rect=range.getClientRects()[0];
         }
         return rect ? (rect.top+rect.bottom)/2 - bounds.top : null;
     } finally {
