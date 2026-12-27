@@ -19,7 +19,7 @@ export async function enable(win=window,explicit=true) {
     try {
         await (win.__TAURITAVERN__?.ready??win.__TAURITAVERN_MAIN_READY__);
     } catch { /* ST storage fallback */ }
-    const host=await import('../../extensions.js').catch(()=>({}));
+    const host=await import('../../../extensions.js').catch(()=>({}));
     const ctx=win.SillyTavern?.getContext?.()||{};
     let local;
     try {local=win.localStorage;} catch { /* restricted webview */ }

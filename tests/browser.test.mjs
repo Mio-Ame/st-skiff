@@ -23,8 +23,8 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,30));
 try {
  localStorage.clear();
  const original=document.body.innerHTML;
- const {optimize}=await import('./third-party/st-skiff/src/optimizers.js');
- const {exempt}=await import('./third-party/st-skiff/src/optimizers.js');
+ const {optimize}=await import('./scripts/extensions/third-party/st-skiff/src/optimizers.js');
+ const {exempt}=await import('./scripts/extensions/third-party/st-skiff/src/optimizers.js');
  for(const id of ['weg-menu','st-chrono-bar']){
    const div=document.createElement('div');div.id=id;check(exempt(div),'id whitelist');
  }
@@ -44,7 +44,7 @@ try {
    check(document.body.innerHTML===original&&!document.head.querySelector('style'),'residue '+key);
  }
  window.__TAURITAVERN__={version:'2.5.1'};
- const {enable,disable}=await import('./third-party/st-skiff/index.js');
+ const {enable,disable}=await import('./scripts/extensions/third-party/st-skiff/index.js');
  await tick();
  const panel=()=>document.querySelector('#tauritavern-guard')?.shadowRoot;
  check(panel(),'boot');
@@ -58,6 +58,10 @@ try {
  const summary=panel().querySelector('summary');
  summary.click();summary.click();
  click('配方'); click('低内存 iOS');
+ click('扩展');
+ check(panel().textContent.includes('OnlyRegistry'),'real host module');
+ const fallback=panel().textContent.includes('请打开宿主');
+ check(!fallback,'installed catalog');
  check(document.querySelector('[data-skiff-fold]'),'recipe');
  click('护航');
  check(panel().querySelector('.badge'),'avoidance');
@@ -91,10 +95,10 @@ try {
 const browser=process.env.SKIFF_CHROMIUM||'chromium';
 test('真实 DOM 下独立开关、白名单、配方、通知与全局幂等清理',async t=>{
     const profile=mkdtempSync(join(tmpdir(),'skiff-'));
-    const dir=join(profile,'third-party/st-skiff');
+    const dir=join(profile,'scripts/extensions/third-party/st-skiff');
     cpSync('src',join(dir,'src'),{recursive:true});
     cpSync('index.js',join(dir,'index.js'));
-    writeFileSync(join(profile,'extensions.js'),'export const extensionNames=["third-party/Demo"];');
+    writeFileSync(join(profile,'scripts/extensions.js'),'export const extensionNames=["third-party/Demo","third-party/OnlyRegistry"]; export const extensionTypes={"third-party/Demo":"local"};');
     writeFileSync(join(profile,'test.html'),html);
     const proc=spawn(browser,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking',
         '--allow-file-access-from-files','--remote-debugging-port=0','--user-data-dir='+join(profile,'browser'),'about:blank'],
