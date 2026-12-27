@@ -5,8 +5,6 @@ const registry=[
     ['cocktail','鸡尾酒','[id^="cocktail-"]:not([id^="cocktail-plus"])', ['iosTileWake']],
     ['cocktail-plus','鸡尾酒 Plus','[id^="cocktail-plus"]', ['iosTileWake']],
     ['st-mate','砚台','[id^="st-mate"],[data-st-mate]', ['iosTileWake','reduceMotion','blurGuard']],
-    ['wbo','WBO','[class^="wbo-"],[id^="weg-"]', ['blurGuard']],
-    ['snapshot','时匣','[id^="st-chrono-"],[data-chrono-root]', ['blurGuard']],
 ];
 const normalize=id=>id.toLowerCase().split('/').pop().replace(/\.git$/,'');
 export function detect(win,ids=[],disabled=[],doc=win.document) {
@@ -25,7 +23,7 @@ export function detect(win,ids=[],disabled=[],doc=win.document) {
     }
     const plugins=[];
     for(const [id,name,selector,keys] of registry) {
-        const match=s=>[id,...(id==='snapshot'?['chrono','st-chrono']:id==='wbo'?['worldbook-organizer']:[])].includes(normalize(s));
+        const match=s=>normalize(s)===id;
         const dom=!!doc?.querySelector(selector);
         const off=disabled.some(match);
         if(!ids.some(match)&&!dom&&!off) continue;

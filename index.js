@@ -7,12 +7,52 @@ import {catalog,checkVersions,enhance,targets} from './src/ext-manager.js';
 import {guard,sanitizeLedger} from './src/update-notice-guard.js';
 import {panel} from './src/panel.js';
 
-let session, persistSafety;
+const SVG_NS='http://www.w3.org/2000/svg';
+let session, persistSafety, activeModal;
+
+function createMenuItem(onToggle) {
+    const item=document.createElement('div');
+    item.id='tauritavern-guard-menu-item';
+    item.className='list-group-item flex-container flexGap5 interactable';
+    item.setAttribute('role','button');
+    item.tabIndex=0;
+    const svg=document.createElementNS(SVG_NS,'svg');
+    svg.setAttribute('viewBox','0 0 24 24');
+    svg.setAttribute('width','16');
+    svg.setAttribute('height','16');
+    svg.setAttribute('fill','none');
+    svg.setAttribute('stroke','currentColor');
+    svg.setAttribute('stroke-width','1.85');
+    svg.setAttribute('stroke-linecap','round');
+    svg.setAttribute('stroke-linejoin','round');
+    svg.setAttribute('aria-hidden','true');
+    svg.style.flexShrink='0';
+    svg.style.opacity='0.88';
+    for(const d of ['M12 3L4.5 6.8v5.7c0 4.8 3.2 7.8 7.5 8.8 4.3-1 7.5-4 7.5-8.8V6.8L12 3z','M9.2 12.4l2 2 3.8-4.2']) {
+        const path=document.createElementNS(SVG_NS,'path');
+        path.setAttribute('d',d);
+        svg.append(path);
+    }
+    const labelEl=document.createElement('span');
+    labelEl.textContent='轻舟';
+    item.append(svg,labelEl);
+    item.onclick=onToggle;
+    item.onkeydown=e=>{
+        if(e.key==='Enter'||e.key===' ') {e.preventDefault();onToggle();}
+    };
+    return item;
+}
+
 export function disable() {
     persistSafety?.(true);
     session?.stop();
     session=null;
+    activeModal=null;
 }
+
+export function open() { activeModal?.open(); }
+export function close() { activeModal?.close(); }
+
 export async function enable(win=window,explicit=true) {
     if(session) return;
     const life=session=lifetime();
@@ -29,20 +69,46 @@ export async function enable(win=window,explicit=true) {
     persistSafety=value=>db.write('safety',value);
     if(safety===true&&!explicit) {life.stop();session=null;return;}
     if(explicit) persistSafety(false);
-    const anchor=document.querySelector('#extensions_settings2,#extensions_settings,#extensions_settings_panel')||document.body;
+
     const hostEl=document.createElement('div');
     hostEl.id='tauritavern-guard';
-    anchor.append(hostEl);
     const popups=new Set();
     let controller,controls,recorder,events=ring(log),readLog=()=>events;
+    let escHandler=null;
+
+    function detachEsc() {
+        if(escHandler) {
+            win.removeEventListener('keydown',escHandler,true);
+            escHandler=null;
+        }
+    }
+
     const s={
         p:clean(prefs?.schema===1?prefs:{}),page:'体检',query:'',crash:previous(events),
-        results:new Map(),ledger:sanitizeLedger(ledger),message:'',
+        results:new Map(),ledger:sanitizeLedger(ledger),message:'',isOpen:false,
         stop:disable,
         view:()=>s.p.groupsOn?s.p:{...s.p,groups:[]},
+        open() {
+            if(life.closed) return;
+            s.isOpen=true;
+            refresh();
+            if(!hostEl.isConnected) document.body.append(hostEl);
+            if(!escHandler) {
+                escHandler=e=>{
+                    if(e.key==='Escape') {e.preventDefault();s.close();}
+                };
+                win.addEventListener('keydown',escHandler,true);
+            }
+            s.draw();
+        },
+        close() {
+            s.isOpen=false;
+            detachEsc();
+            hostEl.remove();
+        },
         draw() {
             if(life.closed) return;
-            panel(hostEl,s);
+            if(s.isOpen&&hostEl.isConnected) panel(hostEl,s,false);
             for(const popup of popups) {
                 if(!popup.isConnected) popups.delete(popup);
                 else panel(popup,s,true);
@@ -51,8 +117,9 @@ export async function enable(win=window,explicit=true) {
         tell(message) {
             s.message=message;
             for(const el of [hostEl,...popups]) {
+                if(!el.isConnected) continue;
                 const output=el.shadowRoot?.querySelector('output');
-                if(output) output.textContent=message;
+                if(output) output.textContent=message||'运行中';
             }
         },
         scan() {
@@ -102,6 +169,16 @@ export async function enable(win=window,explicit=true) {
             if(!run.signal.aborted) {s.busy=false;s.draw();}
         },
     };
+    activeModal=s;
+
+    const menuItem=createMenuItem(()=>{if(s.isOpen) s.close(); else s.open();});
+    function mountMenu() {
+        const menu=document.querySelector('#extensionsMenu');
+        if(menu&&!menu.contains(menuItem)) menu.append(menuItem);
+    }
+    mountMenu();
+    life.observe(document.body,()=>{mountMenu();},{childList:true,subtree:true});
+
     function refresh() {
         s.list=catalog(host);
         s.env=detect(win,[...s.list.keys(),...Object.keys(ctx.extensionSettings||{})],
@@ -140,13 +217,14 @@ export async function enable(win=window,explicit=true) {
         controller?.abort();
         controls?.stop();
         recorder?.stop();
+        detachEsc();
         hostEl.remove();
+        menuItem.remove();
     });
     refresh();
     apply();
-    s.draw();
 }
 if(typeof window!=='undefined') {
-    window.TauriTavernGuard={enable,disable};
+    window.TauriTavernGuard={enable,disable,open,close};
     enable(window,false).catch(()=>{disable();console.warn('轻舟启动失败，已关闭');});
 }

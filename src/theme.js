@@ -24,15 +24,16 @@ export function contrast(a,b) {
 }
 export function derive(color,dark=false) {
     const h=hue(color), tint=(l,s=.32)=>rgb(h,s,l);
-    const base=tint(dark?.08:.945), card=tint(dark?.15:.97);
-    const on=tint(dark?.04:1);
+    const base=tint(dark?.08:.948,dark?.10:.14);
+    const card=tint(dark?.13:.985,dark?.08:.06);
+    const on=tint(dark?.04:1,dark?.08:0);
     let l=dark?.63:.42;
     let accent=tint(l,.51);
     while([base,card,on].some(c=>contrast(c,accent)<4.8)) {
         l+=dark?.01:-.01;
         accent=tint(l,.51);
     }
-    return {base,card,on,accent,ink:tint(dark?.93:.15),line:tint(dark?.32:.81,.22)};
+    return {base,card,on,accent,ink:tint(dark?.93:.15,dark?.06:.12),line:tint(dark?.26:.84,dark?.10:.12)};
 }
 export function paint(root,prefs) {
     const sample=getComputedStyle(root.host).color.match(/\d+/g)?.slice(0,3);
@@ -41,4 +42,5 @@ export function paint(root,prefs) {
     for(const [key,value] of Object.entries(derive(prefs.color,dark)))
         root.host.style.setProperty('--'+key,value.join(','));
     root.host.style.colorScheme=dark?'dark':'light';
+    root.host.setAttribute('data-theme',dark?'dark':'light');
 }

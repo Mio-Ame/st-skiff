@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cpSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
-import {spawn} from 'node:child_process';
-
-
+import {spawn,execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
 const html=`<!doctype html><meta charset="utf-8">
+<div id="extensionsMenu"></div>
 <div id="extensions_settings" style="width:min(100%,860px)"></div>
 <div class="extension_block" data-name="/Demo"></div>
 <div id="chat"></div>
@@ -20,11 +19,11 @@ const html=`<!doctype html><meta charset="utf-8">
 <script type="module">
 const check=(v,msg)=>{if(!v) throw Error(msg)};
 const tick=()=>new Promise(resolve=>setTimeout(resolve,30));
+const forbidden=/WBO|Worldbook Organizer|时匣|Chrono|Curio|未知\\s*\\/\\s*未知|🔴|🟡|🟢/i;
 try {
  localStorage.clear();
  const original=document.body.innerHTML;
- const {optimize}=await import('./scripts/extensions/third-party/st-skiff/src/optimizers.js');
- const {exempt}=await import('./scripts/extensions/third-party/st-skiff/src/optimizers.js');
+ const {optimize,exempt}=await import('./scripts/extensions/third-party/st-skiff/src/optimizers.js');
  for(const id of ['weg-menu','st-chrono-bar']){
    const div=document.createElement('div');div.id=id;check(exempt(div),'id whitelist');
  }
@@ -46,17 +45,36 @@ try {
  window.__TAURITAVERN__={version:'2.5.1'};
  const {enable,disable}=await import('./scripts/extensions/third-party/st-skiff/index.js');
  await tick();
+ check(document.querySelector('#extensions_settings').children.length===0,'no settings mount');
+ const menuItem=document.querySelector('#extensionsMenu #tauritavern-guard-menu-item');
+ check(menuItem,'wand menu entry');
+ check(!document.querySelector('#tauritavern-guard'),'lazy modal closed initially');
+ menuItem.click();
+ await tick();
  const panel=()=>document.querySelector('#tauritavern-guard')?.shadowRoot;
- check(panel(),'boot');
- check(panel().querySelector('section').scrollWidth<=panel().host.clientWidth,'narrow overflow');
+ check(panel(),'modal boot');
+ check(panel().querySelector('.skiff-modal').scrollWidth<=panel().querySelector('.skiff-modal').clientWidth+1,'narrow overflow');
+ check(!forbidden.test(panel().textContent),'forbidden text initial');
+ window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+ await tick();
+ check(!document.querySelector('#tauritavern-guard'),'escape close');
+ menuItem.click();
+ await tick();
+ check(panel(),'reopen modal');
+ panel().querySelector('.skiff-backdrop').click();
+ await tick();
+ check(!document.querySelector('#tauritavern-guard'),'backdrop close');
+ menuItem.click();
+ await tick();
  function click(text) {
-   const b=[...panel().querySelectorAll('button')].find(n=>n.textContent===text);
+   const b=[...panel().querySelectorAll('button')].find(n=>n.textContent.trim()===text);
    check(b,'missing '+text);b.click();
-   if(panel()) check(panel().querySelector('section').scrollWidth<=panel().host.clientWidth,'overflow '+text);
+   if(panel()) {
+     const m=panel().querySelector('.skiff-modal');
+     check(m.scrollWidth<=m.clientWidth+1,'overflow '+text);
+     check(!forbidden.test(panel().textContent),'forbidden text '+text);
+   }
  }
- panel().querySelector('summary').click();
- const summary=panel().querySelector('summary');
- summary.click();summary.click();
  click('配方'); click('低内存 iOS');
  click('扩展');
  check(panel().textContent.includes('OnlyRegistry'),'real host module');
@@ -79,21 +97,24 @@ try {
  check(panel().textContent.includes('放行提示'),'inbox');
  container.replaceChildren();
  click('体检');click('开始体检');
- check(panel().textContent.includes('重模糊'),'health');
- click('关闭轻舟 · 安全模式'); disable();
+ check(panel().querySelectorAll('.skiff-metric').length===4,'health 2x2 metrics');
+ check(panel().textContent.includes('重模糊项'),'health');
+ click('安全模式'); disable();
  await tick();
  check(document.body.innerHTML===original&&!document.head.querySelector('style'),'global residue');
  await enable(window,false);await tick();
- check(!document.querySelector('#tauritavern-guard'),'persistent safety');
+ check(!document.querySelector('#tauritavern-guard-menu-item'),'persistent safety');
  await enable();await enable();await tick();
- check(document.querySelectorAll('#tauritavern-guard').length===1,'re-enable');
+ check(document.querySelectorAll('#tauritavern-guard-menu-item').length===1,'re-enable');
  disable();
  check(document.body.innerHTML===original,'final cleanup');
  document.title='PASS';
 } catch(err) {document.title='FAIL '+err.message}
 </script>`;
 const browser=process.env.SKIFF_CHROMIUM||'chromium';
-test('真实 DOM 下独立开关、白名单、配方、通知与全局幂等清理',async t=>{
+test('真实 DOM 下魔棒入口、悬浮弹窗、独立开关、白名单、配方、通知与全局幂等清理',async t=>{
+    const script=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
+    execFileSync(process.execPath,['--input-type=module','--check'],{input:script});
     const profile=mkdtempSync(join(tmpdir(),'skiff-'));
     const dir=join(profile,'scripts/extensions/third-party/st-skiff');
     cpSync('src',join(dir,'src'),{recursive:true});
@@ -140,7 +161,7 @@ test('真实 DOM 下独立开关、白名单、配方、通知与全局幂等清
             ws.send(JSON.stringify({id,method,params,sessionId}));
         });
     }
-    for(const [width,height] of [[320,700],[414,896],[844,390],[768,1024],[1920,1080]]) {
+    for(const [width,height] of [[320,700],[390,844],[414,896],[844,390],[768,1024],[1920,1080]]) {
         const {targetId}=await send('Target.createTarget',{url:'about:blank'});
         const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
         await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},sessionId);

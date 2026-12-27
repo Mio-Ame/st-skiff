@@ -91,16 +91,17 @@ for(const policy of ['3','7','30','mute','inbox','normal']) test('更新频率 '
     if(+policy) assert.equal(run(+policy*86400000+1),'show');
     if(policy==='mute') assert.equal(ledger.inbox.length,0);
 });
-test('宿主分代与八项生态避让，禁用状态优先',()=>{
+test('宿主分代与同类优化插件避让，禁用状态优先且不包含无关插件',()=>{
     assert.equal(detect({}).tier,'ST');
     for(const [version,tier] of [['2.3','<2.4'],['2.4.1','2.4'],['2.5.1','≥2.5'],['2.10.0','≥2.5']])
         assert.equal(detect({__TAURITAVERN__:{version}}).tier,tier);
     const ids=['third-party/ST-BaiBai-Tools','cocktail','baibaitt','cocktail-plus','omnic-core-engine','st-mate','snapshot','wbo'];
-    const env=detect({__TAURITAVERN__:{version:'2.5.1'}},ids,['wbo']);
-    assert.equal(env.plugins.length,8);
+    const env=detect({__TAURITAVERN__:{version:'2.5.1'}},ids,['st-mate']);
+    assert.equal(env.plugins.length,6);
     assert.ok(env.hints.preventZoom.includes('柏宝箱'));
     assert.ok(env.hints.iosTileWake.includes('鸡尾酒'));
-    assert.ok(!env.hints.blurGuard.includes('WBO'));
+    assert.ok(!env.hints.blurGuard.includes('砚台'));
+    assert.ok(!env.plugins.some(p=>['wbo','snapshot'].includes(p.id)));
     assert.equal(radius('saturate(2) blur(22px)'),22);
 });
 test('日志只接受固定字段，环形上限与疑似闪退',()=>{
