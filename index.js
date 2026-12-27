@@ -7,6 +7,10 @@ import {catalog,checkVersions,enhance,targets} from './src/ext-manager.js';
 import {guard,sanitizeLedger,SCRIPT_NOTICE_ID} from './src/update-notice-guard.js';
 import {panel} from './src/panel.js';
 import {installMobileEditor} from './src/mobile-editor.js';
+import {actionableExtensions,createExtensionAdmin,createExtensionRequest} from './src/extension-admin.js';
+import {observeReinstallPrompt} from './src/reinstall-prompt.js';
+import {configSignals} from './src/config-cleanup.js';
+import {observeBuiltinDrawers} from './src/builtin-drawers.js';
 import {bindModalViewport} from './src/modal-viewport.js';
 
 const SVG_NS='http://www.w3.org/2000/svg';
@@ -92,6 +96,17 @@ export async function enable(win=window,explicit=true) {
         }
     }
 
+    const selfName=decodeURIComponent(new URL('.',import.meta.url).pathname.split('/').filter(Boolean).at(-1)||'');
+    function manifest(name) {
+        try {return host.getExtensionManifest?.(name)||null;}
+        catch {return null;}
+    }
+    function headers() {
+        const live=win.SillyTavern?.getContext?.()||ctx;
+        if(typeof live.getRequestHeaders!=='function') throw Error('宿主扩展接口未就绪');
+        return live.getRequestHeaders();
+    }
+
     const s={
         p:clean(prefs?.schema===1?prefs:{}),page:'体检',tool:'ext',query:'',noticeQuery:'',crash:previous(events),
         results:new Map(),ledger:sanitizeLedger(ledger),message:'',isOpen:false,
@@ -99,6 +114,26 @@ export async function enable(win=window,explicit=true) {
         stop:disable,
         view:()=>s.p.groupsOn?s.p:{...s.p,groups:[]},
         events:()=>readLog(),
+        async prepareReinstall(id) {
+            if(life.closed||s.extensionAdmin.busy) return;
+            s.page='工具';
+            s.tool='extension-admin';
+            s.adminAttempted=true;
+            const task={id,loading:true};
+            s.reinstallPlan=task;
+            if(!s.isOpen) s.open();
+            else s.draw(true);
+            try {
+                const plan=await s.extensionAdmin.prepare(id);
+                if(!life.closed&&s.reinstallPlan===task) s.reinstallPlan=plan;
+            } catch(error) {
+                if(!life.closed&&s.reinstallPlan===task) {s.reinstallPlan=null;s.tell(error.message);}
+            }
+            if(!life.closed) s.adminRender?.();
+        },
+        reloadForExtensions() {
+            if(!life.closed&&!s.extensionAdmin.busy&&s.extensionAdmin.pending) win.location.reload();
+        },
         releaseBackupUrl(url) {
             backupUrls.set(url,win.setTimeout(()=>releaseBackupUrl(url),1000));
         },
@@ -107,7 +142,8 @@ export async function enable(win=window,explicit=true) {
             const types=Object.keys(host.extensionTypes||{});
             return {
                 ctx:win.SillyTavern?.getContext?.(),
-                installed:ids?.length||types.length ? new Set([...catalog(host).keys(),...(ids||[]),...types]) : null,
+                installed:ids?.length||types.length ? configSignals(win,host,new Set([...catalog(host).keys(),...(ids||[]),...types])) : null,
+                removed:s.extensionAdmin?.removed||[],
             };
         },
         open() {
@@ -132,6 +168,7 @@ export async function enable(win=window,explicit=true) {
         close() {
             s.isOpen=false;
             redrawPending=false;
+            s.reinstallPlan=null;
             modalLife?.stop();
             modalLife=null;
             detachEsc();
@@ -201,10 +238,18 @@ export async function enable(win=window,explicit=true) {
             await checkVersions(ids,s.list,ctx,run.signal,(id,result)=>{
                 s.results.set(id,result);
                 s.tell(id+' · '+result+' （'+s.results.size+'/'+ids.length+'）');
-            });
+            },(row,data)=>s.extensionAdmin.remember(row,data));
             if(!run.signal.aborted) {s.busy=false;s.draw();}
         },
     };
+    s.extensionAdmin=createExtensionAdmin(life,{
+        request:createExtensionRequest(life,headers,win.fetch.bind(win)),manifest,local,selfName,
+        notify:()=>{
+            if(!s.isOpen) return;
+            s.adminRender?.();
+            s.pendingExtensionRender?.();
+        },
+    });
     activeModal=s;
 
     const menuItem=createMenuItem(()=>{if(s.isOpen) s.close(); else s.open();});
@@ -234,7 +279,11 @@ export async function enable(win=window,explicit=true) {
                 readLog=track(recorder,db,events,p.spikes);
             }
         }
-        controls.add(optimize(p));
+        controls.add(optimize(p,()=>{
+            const live=win.SillyTavern?.getContext?.()||ctx;
+            return live.characters?.[live.characterId];
+        }));
+        if(p.builtinStash) observeBuiltinDrawers(controls,p.builtinKeep,document);
         if(p.mobileEditor) installMobileEditor(controls,p,win);
         if(p.groupsOn||p.checks) {
             controls.add(()=>popups.clear());
@@ -244,6 +293,11 @@ export async function enable(win=window,explicit=true) {
                 panel(el,s,true);
             });
         }
+        if(p.repairPrompt) observeReinstallPrompt(controls,()=>{
+            if(s.extensionAdmin.loaded) return s.extensionAdmin.rows;
+            const rows=[...catalog(host)].map(([id,row])=>({name:id,type:row.type}));
+            return actionableExtensions(rows,manifest,selfName);
+        },s.prepareReinstall,document);
         if(p.notices) guard(controls,[...s.list.keys(),SCRIPT_NOTICE_ID],p.rules,s.ledger,()=>{
             db.write('ledger',s.ledger);
             if(s.page==='工具'&&s.tool==='notice') s.draw();

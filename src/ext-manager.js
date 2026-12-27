@@ -43,7 +43,7 @@ export function catalog(host,doc=document) {
     }
     return list;
 }
-export async function checkVersions(ids,list,ctx,signal,report) {
+export async function checkVersions(ids,list,ctx,signal,report,remember=()=>{}) {
     for(const id of ids) {
         if(signal.aborted) return;
         const type=list.get(id)?.type;
@@ -59,7 +59,10 @@ export async function checkVersions(ids,list,ctx,signal,report) {
             if(!response.ok) throw Error();
             const data=await response.json();
             if(typeof data.isUpToDate!=='boolean') throw Error();
-            if(!signal.aborted) report(id,data.isUpToDate?'已最新':'可更新');
+            if(!signal.aborted) {
+                remember({name:id,global:type==='global'},data);
+                report(id,data.isUpToDate?'已最新':'可更新');
+            }
         } catch {
             if(!signal.aborted) report(id,'检查失败，请用原生面板');
         }

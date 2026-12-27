@@ -14,11 +14,15 @@ const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="
 <div class="overlay" style="backdrop-filter:blur(25px);position:fixed;inset:0"></div>
 <div class="wbo-panel"><div class="glass" style="backdrop-filter:blur(20px)"></div></div>
 <div data-chrono-pane><div class="glass" style="backdrop-filter:blur(20px)"></div></div>
-<div class="alternate_greetings_list"><textarea>never modify</textarea></div>
+<div class="alternate_greetings_list"><details open><summary><div class="title_restorable"><strong>额外问候语 #<span class="greeting_index">1</span></strong><button type="button">原生展开</button></div></summary><textarea>never modify</textarea></details></div>
 <input style="font-size:12px">
 <script type="module">
 const check=(v,msg)=>{if(!v) throw Error(msg)};
 const tick=()=>new Promise(resolve=>setTimeout(resolve,30));
+const until=async predicate=>{
+ const deadline=Date.now()+1800;
+ while(!predicate()&&Date.now()<deadline) await tick();
+};
 const forbidden=/WBO|Worldbook Organizer|时匣|Chrono|Curio|未知\\s*\\/\\s*未知|🔴|🟡|🟢/i;
 try {
  localStorage.clear();
@@ -33,8 +37,10 @@ try {
    if(key==='preventZoom') check(document.querySelector('[data-skiff-zoom]'),'zoom');
    if(key==='altGreetingsGuard'){
      const t=document.querySelector('textarea');
-     check(t.hasAttribute('data-skiff-fold'),'fold');
-     t.previousSibling.click();check(t.value==='never modify'&&!t.hasAttribute('data-skiff-fold'),'expand');
+     const details=t.closest('details');
+     check(!details.open&&details.querySelector('[data-skiff-greeting-chevron]'),'native greeting summary and fold');
+     details.querySelector('summary').click();
+     check(t.value==='never modify'&&details.open&&details.querySelector('button'),'expand retains native control');
    }
    if(key==='blurGuard') check(document.querySelectorAll('[data-skiff-blur]').length===1,'whitelist');
    if(key==='reduceMotion') check(document.head.querySelector('style'),'motion');
@@ -42,6 +48,61 @@ try {
    stop();stop();
    check(document.body.innerHTML===original&&!document.head.querySelector('style'),'residue '+key);
  }
+ const {lifetime:resourceScope}=await import('./scripts/extensions/third-party/st-skiff/src/lifetime.js');
+ const {observeBuiltinDrawers}=await import('./scripts/extensions/third-party/st-skiff/src/builtin-drawers.js');
+ const settingsRoot=document.getElementById('extensions_settings');
+ settingsRoot.innerHTML='<div id="vectors_container"><details><summary>向量</summary><input type="checkbox" checked><button type="button">原生操作</button></details></div><div id="foreign_extension"><input value="third party"></div><div id="regex_container"><details><summary>正则</summary></details></div><div id="tts_container"><details><summary>TTS</summary></details></div>';
+ const second=document.createElement('div');second.id='extensions_settings2';
+ second.innerHTML='<div id="sd_container"><details><summary>不收纳右列</summary></details></div>';
+ document.body.append(second);
+ const rootBefore=settingsRoot.innerHTML,secondBefore=second.innerHTML;
+ const originalNodes=[...settingsRoot.children];
+ const checkbox=settingsRoot.querySelector('input');
+ let originalClicks=0;
+ originalNodes[0].querySelector('button').addEventListener('click',()=>originalClicks++);
+ const builtinScope=resourceScope();
+ observeBuiltinDrawers(builtinScope,['regex'],document);
+ const group=settingsRoot.querySelector('[data-skiff-builtin-drawers]');
+ check(group&&group.querySelectorAll(':scope > div').length===2&&settingsRoot.querySelector(':scope > #regex_container'),'only builtin left drawers moved with exclusions');
+ group.open=true;
+ originalNodes[0].querySelector('button').click();
+ check(originalClicks===1&&checkbox.checked,'drawer listeners and checkbox state retained');
+ const late=document.createElement('div');late.id='dice_container';late.innerHTML='<details><summary>骰子</summary></details>';
+ settingsRoot.append(late);await tick();
+ check(group.contains(late)&&group.querySelector('summary').textContent.includes('3'),'late builtin drawer gets collected');
+ late.remove();
+ builtinScope.stop();builtinScope.stop();
+ check(settingsRoot.innerHTML===rootBefore&&originalNodes.every((node,i)=>settingsRoot.children[i]===node)&&second.innerHTML===secondBefore,'drawer exact original DOM positions restored');
+ settingsRoot.replaceChildren();second.remove();
+
+ const {installGreetings}=await import('./scripts/extensions/third-party/st-skiff/src/greeting-titles.js');
+ const greetings=document.querySelector('.alternate_greetings_list');
+ const greetingBefore=greetings.innerHTML;
+ const gs=resourceScope();
+ installGreetings(gs,()=>({first_mes:'<a onclick="setSwipeId(1)">初见雪夜</a>',alternate_greetings:['never modify']}),document);
+ await tick();
+ check(greetings.querySelector('[data-skiff-greeting-title]').textContent===' · 初见雪夜','author menu title joins native greeting header');
+ check(!greetings.querySelector('[data-skiff-greeting-inline]')&&greetings.querySelector('button').textContent==='原生展开','no replacement full-row greeting button');
+ gs.stop();
+ check(greetings.innerHTML===greetingBefore,'native greeting header exact restore');
+
+ const {observeReinstallPrompt}=await import('./scripts/extensions/third-party/st-skiff/src/reinstall-prompt.js');
+ const {actionableExtensions}=await import('./scripts/extensions/third-party/st-skiff/src/extension-admin.js');
+ const failurePopup=document.createElement('dialog');failurePopup.className='popup';
+ failurePopup.innerHTML='<div class="popup-content"><h3 class="popup-header">FixMe</h3><p>Failed to update extension</p></div><div class="popup-controls"><button class="popup-button-ok">OK</button></div>';
+ document.body.append(failurePopup);failurePopup.showModal();
+ const repairScope=resourceScope();
+ observeReinstallPrompt(repairScope,()=>actionableExtensions([{name:'third-party/FixMe',type:'local'}]),()=>{},document);
+ await tick();
+ const repairButton=failurePopup.querySelector('[data-skiff-reinstall]');
+ check(repairButton,'repair entry inserted');
+ failurePopup.querySelector('p').textContent+=' shallow file could not be locked';
+ await tick();
+ check(failurePopup.querySelectorAll('[data-skiff-reinstall]').length===1,'repair entry idempotent');
+ repairScope.stop();repairScope.stop();
+ check(!failurePopup.querySelector('[data-skiff-reinstall]')&&repairButton.onclick===null,'safe mode removes injected repair entry and handler');
+ failurePopup.close();failurePopup.remove();
+
  window.__TAURITAVERN__={version:'2.5.1'};
  const viewport=new EventTarget();
  const listeners=new Map();
@@ -61,7 +122,27 @@ try {
  const extensionSettings={memory:{secret:'memory-secret'},demo_settings:{secret:'demo-secret'},
    old_large:{secret:'old-config-secret'},old_small:1};
  let saves=0;
- const ctx={extensionSettings,saveSettingsDebounced(){saves++;}};
+ const ctx={extensionSettings,getRequestHeaders(){return {'Content-Type':'application/json','X-Test':'host'};},
+   saveSettingsDebounced(){saves++;}};
+ const nativeFetch=window.fetch.bind(window);
+ const calls=[];
+ let inventory=[{name:'third-party/Demo',type:'local'},{name:'System',type:'system'},
+   {name:'third-party/Repair',type:'global'},{name:'third-party/st-skiff',type:'local'}];
+ window.fetch=async(url,opts)=>{
+   if(!String(url).startsWith('/api/extensions/')) return nativeFetch(url,opts);
+   check(opts.headers['X-Test']==='host','uses host request headers');
+   const route=url.split('/').at(-1),body=opts.body&&JSON.parse(opts.body);
+   calls.push({route,body});
+   if(route==='discover') return Response.json(inventory);
+   if(route==='version') return Response.json({remoteUrl:'https://github.com/team/Repair.git',currentBranchName:'test-branch'});
+   if(route==='delete') {
+      check(!body.extensionName.includes('/'),'native API gets bare name');
+      inventory=inventory.filter(item=>item.name!=='third-party/'+body.extensionName);
+      return Response.json({ok:true});
+   }
+   if(route==='install') return Response.json({display_name:'Repair'});
+   throw Error('unexpected route');
+ };
  window.SillyTavern={getContext:()=>ctx};
  const {enable,disable}=await import('./scripts/extensions/third-party/st-skiff/index.js');
  await tick();
@@ -107,7 +188,7 @@ try {
  check(panel().textContent.includes('OnlyRegistry'),'real host module');
  const fallback=panel().textContent.includes('请打开宿主');
  check(!fallback,'installed catalog');
- check(document.querySelector('[data-skiff-fold]'),'recipe');
+ check(document.querySelector('[data-skiff-greeting]:not([open])'),'recipe');
  click('批量分组');
  click('全选当前');
  click('优先更新');
@@ -205,6 +286,29 @@ try {
  check(panel().textContent.includes('已关闭「限制重模糊」'),'quick toggle off feedback');
  click('限制重模糊');
  check(panel().textContent.includes('已开启 · 限制重模糊'),'quick toggle on feedback');
+ click('工具'); click('扩展批量管理'); await tick();
+ check(!panel().querySelector('[aria-label^="选择扩展 System"]')&&!panel().querySelector('[aria-label^="选择扩展 st-skiff"]'),'batch protection excludes system and self');
+ panel().querySelector('[aria-label="选择扩展 Demo 局部"]').click();
+ click('批量删除所选（1 项）');
+ check(!calls.some(r=>r.route==='delete'),'requires manual confirmation before delete');
+ click('确认批量删除');await tick();
+ check(panel().textContent.includes('已完成 1 项扩展变更，刷新后生效'),'batch leaves pending reload');
+ panel().querySelector('[aria-label="更新失败时显示重装入口"]').click();
+ const failed=document.createElement('dialog');
+ failed.className='popup';
+ failed.innerHTML='<div class="popup-content"><h3 class="popup-header">Repair</h3><p>更新失败，shallow file could not be locked</p></div><div class="popup-controls"><button class="popup-button-ok">知道了</button></div>';
+ failed.querySelector('button').onclick=()=>failed.close();
+ document.body.append(failed);
+ failed.showModal();await tick();
+ check(failed.querySelectorAll('[data-skiff-reinstall]').length===1,'failure dialog injects once');
+ failed.querySelector('[data-skiff-reinstall]').click();
+ await until(()=>panel()?.textContent.includes('https://github.com/team/Repair.git')&&panel()?.textContent.includes('test-branch'));
+ check(panel().textContent.includes('https://github.com/team/Repair.git')&&panel().textContent.includes('test-branch'),'repair confirms resolved URL and branch');
+ check(calls.filter(r=>r.route==='delete').length===1,'repair waits for second confirmation');
+ click('确认删除并重装');await tick();
+ check(calls.filter(r=>r.route==='delete').at(-1).body.global===true&&calls.at(-1).body.branch==='test-branch','repair keeps global scope and branch');
+ check(panel().textContent.includes('已完成 2 项扩展变更，刷新后生效'),'counts affected extensions');
+ failed.remove();
  click('安全模式'); disable();
  await tick();
  check(document.body.innerHTML===original&&!document.head.querySelector('style'),'global residue');
@@ -218,7 +322,6 @@ try {
  if(matchMedia('(pointer: coarse), (max-width: 768px)').matches) {
    const {lifetime}=await import('./scripts/extensions/third-party/st-skiff/src/lifetime.js');
    const {installMobileEditor}=await import('./scripts/extensions/third-party/st-skiff/src/mobile-editor.js');
-   const {measureCaret}=await import('./scripts/extensions/third-party/st-skiff/src/editor-caret.js');
    const vv=new EventTarget();
    Object.assign(vv,{height:innerHeight,width:innerWidth,offsetTop:0,offsetLeft:0});
    Object.defineProperty(window,'visualViewport',{configurable:true,value:vv});
@@ -229,13 +332,9 @@ try {
    document.body.append(nativeDialog);
    nativeDialog.showModal();
    await tick();
-   const shortcut=nativeDialog.querySelector('.skiff-editor-shortcut');
-   check(shortcut,'dynamic native dialog exposes full-screen editing');
-   shortcut.click();
-   const topLayer=document.querySelector('[data-skiff-focus-editor]').shadowRoot;
-   check(topLayer.activeElement===topLayer.querySelector('textarea'),'full-screen editor receives focus over native modal');
-   topLayer.querySelector('button').click();
-   check(nativeDialog.open&&!document.querySelector('[data-skiff-focus-editor]'),'discard restores existing native modal');
+   check(!nativeDialog.querySelector('.skiff-editor-shortcut'),'no redundant expand button');
+   nativeDialog.querySelector('textarea').focus();await tick();
+   check(nativeDialog.hasAttribute('data-skiff-editor-fit'),'native expanded editor uses same layout');
    nativeDialog.close();
    nativeDialog.remove();
    const popup=document.createElement('div');
@@ -244,7 +343,10 @@ try {
    popup.hidden=true;
    popup.innerHTML='<section><div><form><div><label>名称 <input></label><label>角色 <select><option>角色</option></select></label></div><div><div role="toolbar">既有工具</div><textarea id="completion_prompt_manager_popup_entry_form_prompt" rows="2" style="display:block;width:100%;line-height:20px"></textarea></div><button type="button">保存</button></form></div></section>';
    popup.style.cssText='position:fixed;inset:0 auto auto 0;width:100%;height:100%;box-sizing:border-box;overflow:auto';
-   document.body.append(popup);
+   const ancestor=document.createElement('div');
+   ancestor.style.cssText='transform:translateX(11px);will-change:transform;backdrop-filter:blur(4px);contain:paint';
+   document.body.append(ancestor);
+   ancestor.append(popup);
    const text=popup.querySelector('textarea');
    const ignored=document.createElement('div');
    ignored.id='right-nav-panel';
@@ -252,12 +354,16 @@ try {
    document.body.append(ignored);
    await tick();
    check(!popup.querySelector('.skiff-editor-shortcut'),'hidden popup not mounted');
-   check(ignored.querySelectorAll('.skiff-editor-shortcut').length===1,'right drawer included; chat and CodeMirror excluded');
+   const [chat,cm,character]=ignored.querySelectorAll('textarea');
+   chat.focus();check(!ignored.querySelector('.skiff-editor-bar'),'chat excluded');
+   cm.focus();check(!ignored.querySelector('.skiff-editor-bar'),'CodeMirror excluded');
+   character.focus();check(ignored.querySelector('.skiff-editor-bar'),'right drawer short field supported');
+   character.blur();
    popup.hidden=false;
    const before=popup.outerHTML;
    const originalStyle=popup.getAttribute('style'),textStyle=text.getAttribute('style');
    await tick();
-   check(popup.querySelector('.skiff-editor-shortcut')&&text.value==='','dynamic preset gets mounted affordance even when empty');
+   check(!popup.querySelector('.skiff-editor-shortcut')&&text.value==='','dynamic preset leaves host markup alone until focus');
    ignored.remove();
    const base=Array.from({length:120},(_,i)=>'行 '+i).join(String.fromCharCode(10));
    text.value=base;
@@ -275,7 +381,9 @@ try {
    text.addEventListener('input',()=>inputs++);
    text.addEventListener('change',()=>changes++);
    text.focus();
-   check(popup.querySelector('.skiff-editor-bar')&&!popup.hasAttribute('data-skiff-editor-fit'),'focus activates without locking before keyboard');
+   check(popup.querySelector('.skiff-editor-bar')&&popup.hasAttribute('data-skiff-editor-fit'),'focus applies viewport layout');
+   check(getComputedStyle(ancestor).transform==='none'&&getComputedStyle(ancestor).willChange==='auto'&&getComputedStyle(ancestor).contain==='none'&&getComputedStyle(ancestor).backdropFilter==='none','composited ancestors neutralized while focused');
+   check(getComputedStyle(text).fontSize==='16px','native textarea font size');
    text.setSelectionRange(base.indexOf('行 100'),base.indexOf('行 100'));
    vv.height=Math.min(340,innerHeight-140);
    vv.offsetTop=28;
@@ -299,9 +407,6 @@ try {
      field.dispatchEvent(new TouchEvent('touchend',{changedTouches:[end],bubbles:true}));
      return !move.defaultPrevented;
    };
-   const caret=measureCaret(text,text.selectionStart);
-   const ratio=(caret-text.scrollTop)/text.clientHeight;
-   check(text.scrollTop>1500&&ratio>=.40&&ratio<=.45,'caret follows lower row');
    check(popup.getBoundingClientRect().top===28&&popup.clientHeight===vv.height,'visualViewport fit');
    check(getComputedStyle(popup).overflowY==='hidden'&&getComputedStyle(popup.querySelector('form')).overflowY==='clip','outer scroll locked');
    check(text.clientHeight>40&&text.getBoundingClientRect().bottom<=vv.offsetTop+vv.height,'editor bottom above keyboard');
@@ -331,7 +436,7 @@ try {
    document.dispatchEvent(new Event('selectionchange'));
    press('收起键盘');
    check(!popup.hasAttribute('data-skiff-editor-fit')&&!popup.querySelector('[data-skiff-editor-meta],[data-skiff-editor-branch]')&&
-     popup.getAttribute('style')===originalStyle&&text.getAttribute('style')===textStyle,'blur restores every temporary attribute');
+     popup.getAttribute('style')===originalStyle&&text.getAttribute('style')===textStyle&&getComputedStyle(ancestor).willChange==='transform','blur restores every temporary attribute');
    text.setSelectionRange(5,5);
    press('复制');
    await tick();
@@ -347,46 +452,19 @@ try {
    denyRead=true;
    press('粘贴'); await tick();
    check(toolbar().textContent.includes('无法读取剪贴板')&&inputs===2,'paste permission hint');
-   press('全屏编辑'); await tick();
-   const focusRoot=()=>document.querySelector('[data-skiff-focus-editor]')?.shadowRoot;
-   let root=focusRoot();
-   const dialog=root.querySelector('dialog');
-   const proxy=root.querySelector('textarea');
-   check(proxy.value===text.value&&root.activeElement===proxy,'focus mode draft receives focus');
-   check(dialog.getBoundingClientRect().top===vv.offsetTop&&dialog.clientHeight===vv.height,'focus editor uses full visual viewport');
-   check(root.querySelector('.skiff-focus-tools').offsetHeight===40&&getComputedStyle(dialog).overflowY==='clip'&&proxy.getBoundingClientRect().bottom===vv.height+vv.offsetTop,'focus editor single scroll area and 40px toolbar');
-   proxy.scrollTop=0;
-   check(touchMoveAllowed(proxy),'full-screen textarea gestures are untouched');
-   proxy.setSelectionRange(6,12);
-   proxy.scrollTop=300;
-   vv.offsetTop=33;
-   vv.dispatchEvent(new Event('scroll'));
-   await tick();
-   check(root.activeElement===proxy&&proxy.scrollTop===300&&proxy.selectionStart===6&&proxy.selectionEnd===12,'focus selection survives viewport scroll');
-   proxy.value='from focus mode';
-   proxy.dispatchEvent(new Event('input',{bubbles:true}));
-   check(text.value!==proxy.value&&inputs===2&&changes===2,'draft does not write before completing');
-   check(root.querySelector('.skiff-focus-count').textContent===proxy.textLength+' 字','live character count');
-   const clickFocus=name=>[...root.querySelectorAll('button')].find(b=>b.textContent===name).click();
-   clickFocus('完成');
-   check(!focusRoot()&&text.value==='from focus mode'&&inputs===3&&changes===3,'completion writes back and emits exactly once');
-   press('全屏编辑');
-   root=focusRoot();
-   root.querySelector('textarea').value='discard this draft';
-   clickFocus('撤回');
-   check(!focusRoot()&&text.value==='from focus mode'&&inputs===3&&changes===3,'discard leaves host and events unchanged');
    text.focus();
    await tick();
    check(popup.hasAttribute('data-skiff-editor-fit'),'original is locked before host closes');
    popup.style.display='none';
    await tick();
-   check(!toolbar()&&!document.querySelector('[data-skiff-editor-fit],[data-skiff-focus-editor]')&&getComputedStyle(popup).display==='none','native inline display none wins during lock');
+   check(!toolbar()&&!document.querySelector('[data-skiff-editor-fit]')&&getComputedStyle(popup).display==='none','native inline display none wins during lock');
    popup.setAttribute('style',originalStyle);
    await tick();
-   check(popup.querySelector('.skiff-editor-shortcut'),'reopened preset gets shortcut again');
+   text.focus();
+   check(popup.querySelector('.skiff-editor-bar'),'reopened preset is enhanced on focus again');
    life.stop();
    check(popup.outerHTML===before,'mobile editor restores markup');
-   popup.remove();
+   ancestor.remove();
  }
  document.title='PASS';
 } catch(err) {document.title='FAIL '+err.message}

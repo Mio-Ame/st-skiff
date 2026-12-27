@@ -55,7 +55,8 @@ textarea[data-skiff-editor-field="fit"] {
 textarea[data-skiff-editor-field] {
     box-sizing: border-box !important;
     min-height: 0 !important;
-    font-size: var(--skiff-editor-font-size, 16px) !important;
+    font-size: 16px !important;
+    -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain !important;
     overflow: auto !important;
     overflow-anchor: none !important;
@@ -66,7 +67,7 @@ textarea[data-skiff-editor-field="fit"] {
     width: 100% !important;
     height: auto !important;
     max-height: none !important;
-    margin-block: 0 !important;
+    margin-block: 0 4px !important;
 }
 .skiff-editor-bar {
     display: flex;
@@ -102,17 +103,6 @@ textarea[data-skiff-editor-field="fit"] {
 .skiff-editor-status:not(:empty) {
     flex-basis: 100%;
 }
-.skiff-editor-mirror {
-    all: initial;
-    position: fixed !important;
-    inset: 0 auto auto -100000px !important;
-    visibility: hidden !important;
-    pointer-events: none !important;
-    overflow: visible !important;
-    box-sizing: border-box !important;
-    display: block !important;
-}
-
 .skiff-editor-copy-buffer {
     position: fixed !important;
     inset: 0 auto auto -10000px !important;
@@ -121,9 +111,21 @@ textarea[data-skiff-editor-field="fit"] {
     font-size: 16px !important;
 }
 
-.skiff-editor-shortcut {
-    display: block;
-    margin-block: 3px;
-    font-size: 12px;
-}
 .skiff-editor-button[hidden] {display:none!important}
+
+[data-skiff-editor-uncompose] {
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+    rotate: none !important;
+    perspective: none !important;
+    filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    will-change: auto !important;
+    contain: none !important;
+    content-visibility: visible !important;
+}
+[data-skiff-editor-fit] {
+    padding-bottom: max(4px, env(safe-area-inset-bottom, 0px)) !important;
+}

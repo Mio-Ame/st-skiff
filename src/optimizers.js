@@ -1,3 +1,4 @@
+import {installGreetings} from './greeting-titles.js';
 import {radius} from './diagnostics.js';
 import {lifetime,mountStyle,watchAdded} from './lifetime.js';
 
@@ -79,41 +80,6 @@ function tiles(scope) {
     scope.listen(document,'transitionend',e=>{if(visible.has(e.target)) refresh();});
     scope.add(restore);
 }
-function greetings(scope) {
-    const selector='.alternate_greetings_list textarea,textarea.alternate_greeting_text';
-    mountStyle(scope,`
-.alternate_greetings_list{overscroll-behavior-y:contain;overflow-anchor:none}
-textarea[data-skiff-fold]{display:none!important}
-button[data-skiff-toggle]{font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:10px;padding:8px 14px}
-`);
-    const controls=new Map();
-    watchAdded(scope,selector,el=>{
-        if(controls.has(el)||el.closest('#alternate_greetings_template,#alternate_greeting_template,#alternate_greeting_form_template,#chat')||
-            el.hasAttribute('data-skiff-fold')) return;
-        const button=document.createElement('button');
-        button.type='button';
-        button.setAttribute('data-skiff-toggle','');
-        function fold(on) {
-            el.toggleAttribute('data-skiff-fold',on);
-            button.setAttribute('aria-expanded',String(!on));
-            button.textContent=on?'展开开场白':'收起开场白';
-        }
-        fold(el!==document.activeElement);
-        button.onclick=()=>fold(!el.hasAttribute('data-skiff-fold'));
-        el.before(button);
-        controls.set(el,button);
-    });
-    function clear(all) {
-        for(const [el,b] of controls) if(all||!el.isConnected||!b.isConnected) {
-            b.onclick=null;
-            b.remove();
-            el.removeAttribute('data-skiff-fold');
-            controls.delete(el);
-        }
-    }
-    scope.observe(document.body,rs=>{if(rs.some(r=>r.removedNodes.length)) clear(false);});
-    scope.add(()=>clear(true));
-}
 function zoom(scope) {
     // Only adjust undersized controls, leaving larger author fonts intact.
     mountStyle(scope,'@media (pointer:coarse){[data-skiff-zoom]{font-size:16px!important}}');
@@ -134,12 +100,12 @@ function zoom(scope) {
     scope.listen(document,'blur',e=>{if(e.target===current) clear();},true);
     scope.add(clear);
 }
-export function optimize(options) {
+export function optimize(options,character=()=>null) {
     const scope=lifetime();
     try {
         if(['cap','disable'].includes(options.blurGuard)) blur(scope,options.blurGuard);
         if(options.iosTileWake) tiles(scope);
-        if(options.altGreetingsGuard) greetings(scope);
+        if(options.altGreetingsGuard) installGreetings(scope,character);
         if(options.preventZoom) zoom(scope);
         if(options.reduceMotion) mountStyle(scope,`
 .menu_button,.drawer-icon,.inline-drawer-icon,.toast,.popup .menu_button{

@@ -1,8 +1,6 @@
 import { lifetime } from './lifetime.js';
-import { centerCaret } from './editor-caret.js';
-import { openFocusEditor } from './focus-editor.js';
 
-const popupSelector = '#completion_prompt_manager_popup,#character_popup,dialog,[role="dialog"],.popup';
+const popupSelector = '#completion_prompt_manager_popup,#character_popup,dialog,[role="dialog"],.popup,#dialogue_popup';
 const editorArea = popupSelector+',#WorldInfo,#world_popup,#right-nav-panel,.world_entry_edit';
 const presetField = '#completion_prompt_manager_popup_entry_form_prompt';
 const excluded = '#send_textarea,#chat,#send_form,.CodeMirror,.cm-editor,[data-skiff-editor-ignore],.skiff-editor-proxy';
@@ -162,51 +160,28 @@ export function installMobileEditor(scope,prefs,win=window) {
     const mobile=win.matchMedia('(pointer: coarse), (max-width: 768px)');
     const ios=/iPad|iPhone|iPod/.test(win.navigator.userAgent) ||
         (win.navigator.platform==='MacIntel' && win.navigator.maxTouchPoints>1);
-    let enabled,current,touchActive=false;
-    const mounted=new Map();
-    const candidates=new Set();
-    function finish(restoreShortcut=true) {
+    let enabled,current;
+    function finish() {
         const old=current;
         current=null;
         old?.stop();
-        if(restoreShortcut&&old&&enabled&&!enabled.closed) syncShortcut(old.original);
     }
 
     function activate(field) {
         if(!eligible(field,prefs)||!visible(field,win)) return null;
         if(current?.original===field) return current;
         finish();
-        mounted.get(field)?.remove();
-        mounted.delete(field);
-        const next=editSession(field,prefs,win,baseline,()=>touchActive,()=>{
+        const next=editSession(field,prefs,win,baseline,()=>{
             if(current===next) finish();
         });
         current=next;
         return next;
     }
 
-    function syncShortcut(field) {
-        const shortcut=mounted.get(field);
-        if(!field.isConnected) candidates.delete(field);
-        if(current?.original===field || !visible(field,win) || !eligible(field,prefs)) {
-            shortcut?.remove();
-            mounted.delete(field);
-            return;
-        }
-        if(shortcut?.isConnected) return;
-        const button=doc.createElement('button');
-        button.type='button';
-        button.className='skiff-editor-button skiff-editor-shortcut';
-        button.textContent='全屏编辑';
-        button.onclick=()=>activate(field)?.openFocus();
-        field.before(button);
-        mounted.set(field,button);
-    }
-
     let baseline;
     function toggle() {
         if(!mobile.matches&&!ios) {
-            finish(false);
+            finish();
             enabled?.stop();
             enabled=null;
             return;
@@ -232,48 +207,10 @@ export function installMobileEditor(scope,prefs,win=window) {
             return restingHeight;
         };
         enabled.listen(win,'resize',baseline);
-        const passiveCapture={passive:true,capture:true};
-        const touchState=event=>{touchActive=event.touches.length>0;};
-        enabled.listen(doc,'touchstart',touchState,passiveCapture);
-        enabled.listen(doc,'touchend',touchState,passiveCapture);
-        enabled.listen(doc,'touchcancel',touchState,passiveCapture);
-        enabled.add(()=>{touchActive=false;});
-
-        function discover(node) {
-            if(node.nodeType!==1||node.closest(excluded)) return;
-            const visit=field=>{
-                if(!field.closest(editorArea)&&!field.matches(presetField)) return;
-                if(field.closest(excluded)) return;
-                candidates.add(field);
-                if(doc.activeElement===field) activate(field)?.focusInline();
-                else syncShortcut(field);
-            };
-            if(node.matches('textarea')) visit(node);
-            else node.querySelectorAll('textarea').forEach(visit);
-        }
-
-        discover(doc.body);
-        enabled.observe(doc.body,records=>{
-            const changed=new Set();
-            let removed=false;
-            for(const r of records) {
-                if(r.type==='childList') {
-                    for(const node of r.addedNodes) discover(node);
-                    removed ||= r.removedNodes.length>0;
-                } else {
-                    if(r.target.matches('textarea,'+editorArea)) changed.add(r.target);
-                    else if(candidates.size && !r.target.closest(excluded)) {
-                        for(const field of candidates) {
-                            if(r.target.contains(field)) {changed.add(r.target);break;}
-                        }
-                    }
-                }
-            }
-            if(changed.size||removed) for(const field of candidates) {
-                if(!field.isConnected || [...changed].some(node=>node.contains(field))) syncShortcut(field);
-            }
-        },{subtree:true,childList:true,attributes:true,
-            attributeFilter:['class','style','hidden','open','aria-hidden','disabled','readonly']});
+        enabled.observe(doc.body,()=>{
+            const field=doc.activeElement;
+            if(!current&&eligible(field,prefs)) activate(field)?.focusInline();
+        },{childList:true,subtree:true});
         enabled.listen(doc,'focusin',event=>{
             if(current?.owns(event)) {
                 if(event.target===current.original) current.focusInline();
@@ -287,18 +224,13 @@ export function installMobileEditor(scope,prefs,win=window) {
             if(event.target===doc.activeElement && eligible(event.target,prefs)) activate(event.target)?.focusInline();
         },true);
         enabled.listen(win,'pagehide',()=>finish());
-        enabled.add(()=>{
-            for(const node of mounted.values()) node.remove();
-            mounted.clear();
-            candidates.clear();
-        });
     }
     scope.listen(mobile,'change',toggle);
-    scope.add(()=>{finish(false);enabled?.stop();});
+    scope.add(()=>{finish();enabled?.stop();});
     toggle();
 }
 
-function editSession(original,prefs,win,baseline,touchActive,finish) {
+function editSession(original,prefs,win,baseline,finish) {
     const doc=original.ownerDocument;
     const scope=lifetime();
     const viewport=win.visualViewport;
@@ -312,17 +244,16 @@ function editSession(original,prefs,win,baseline,touchActive,finish) {
     status.className='skiff-editor-status';
     status.setAttribute('role','status');
 
-    let saved=selection(original),layout,fold,focus,trim,confirmFocus=false;
+    let saved=selection(original),layout,fold,trim;
     let fitTop,fitHeight,fitLeft,fitWidth,popupBox,layoutFrame=false;
-    let centerTimer,centerPending=false,composing=false,inlineFocused=false;
+    let hadKeyboard=false;
     let foldOverride;
     const foldButton=toolbarButton(scope,bar,'折叠表单',()=>{
         foldOverride=!fold;
         applyFold();
     });
     foldButton.hidden=true;
-    toolbarButton(scope,bar,'全屏编辑',enterFocus);
-    toolbarButton(scope,bar,'全选',()=>{original.select();saved=selection(original);cancelCenter();});
+    toolbarButton(scope,bar,'全选',()=>{original.select();saved=selection(original);});
     toolbarButton(scope,bar,'复制',()=>clipboard('copy'));
     toolbarButton(scope,bar,'剪切',()=>clipboard('cut'));
     toolbarButton(scope,bar,'粘贴',()=>clipboard('paste'));
@@ -343,11 +274,9 @@ function editSession(original,prefs,win,baseline,touchActive,finish) {
     function remember() {
         if(doc.activeElement!==original) return;
         saved=selection(original);
-        if(saved[0]!==saved[1]) cancelCenter();
     }
 
     function replace(text,range) {
-        cancelCenter();
         original.setRangeText(text,range[0],range[1],'end');
         saved=selection(original);
         emit(original);
@@ -355,7 +284,7 @@ function editSession(original,prefs,win,baseline,touchActive,finish) {
 
     async function clipboard(action) {
         const value=original.value,range=[...saved];
-        const stillValid=()=>!scope.closed&&!focus&&original.value===value &&
+        const stillValid=()=>!scope.closed&&original.value===value &&
             saved[0]===range[0]&&saved[1]===range[1];
         if(action==='paste') {
             try {
@@ -383,7 +312,6 @@ function editSession(original,prefs,win,baseline,touchActive,finish) {
     }
 
     function jump(end) {
-        cancelCenter();
         const pos=end?original.textLength:0;
         restore(original,[pos,pos,'none']);
         saved=selection(original);
@@ -408,13 +336,15 @@ function editSession(original,prefs,win,baseline,touchActive,finish) {
     function prepareLayout() {
         layout=lifetime();
         preserveStyle(layout,original);
-        const fontSize=parseFloat(win.getComputedStyle(original).fontSize);
-        variable(layout,original,'--skiff-editor-font-size')(Math.max(16,fontSize||16));
         mark(layout,original,'data-skiff-editor-field',popup?'fit':'');
         if(!popup) return;
         const meta=metadata(path,win);
         foldButton.hidden=!meta.length;
         popupBox=popup.getBoundingClientRect();
+        // Clear containing blocks on the entire native editing path, including outside the popup.
+        for(let node=original.parentElement;node;node=node.parentElement) {
+            mark(layout,node,'data-skiff-editor-uncompose');
+        }
         preserveStyle(layout,popup);
         mark(layout,popup,'data-skiff-editor-fit');
         for(const node of path.slice(1)) mark(layout,node,'data-skiff-editor-branch');
@@ -434,12 +364,6 @@ function editSession(original,prefs,win,baseline,touchActive,finish) {
         layout=null;
         foldButton.hidden=true;
         foldOverride=undefined;
-        cancelCenter();
-    }
-
-    function cancelCenter() {
-        centerPending=false;
-        win.clearTimeout(centerTimer);
     }
 
     function viewportBox() {
@@ -450,14 +374,13 @@ function editSession(original,prefs,win,baseline,touchActive,finish) {
     function fit() {
         layoutFrame=false;
         const {top,left,width,height}=viewportBox();
-        if(focus) {focus.fit({top,left,width,height});return;}
         const keyboard=height<Math.max(win.innerHeight,baseline())-100;
-        if(doc.activeElement!==original||!keyboard) {
+        if(doc.activeElement!==original || (hadKeyboard&&!keyboard)) {
             if(layout) releaseLayout();
             return;
         }
-        const opening=!layout;
-        if(opening) prepareLayout();
+        hadKeyboard ||= keyboard;
+        if(!layout) prepareLayout();
         if(popup) {
             const fittedWidth=Math.min(width,popupBox.width);
             const fittedLeft=Math.max(left,Math.min(popupBox.left,left+width-fittedWidth));
@@ -472,11 +395,6 @@ function editSession(original,prefs,win,baseline,touchActive,finish) {
                 mark(trim,popup,'data-skiff-editor-tight');
             }
         }
-        if(opening&&centerPending) centerTimer=win.setTimeout(()=>{
-            if(centerPending&&layout&&!touchActive()&&!composing&&doc.activeElement===original
-                &&original.selectionStart===original.selectionEnd) centerCaret(original);
-            cancelCenter();
-        },110);
     }
 
     function viewportChanged() {
@@ -486,33 +404,8 @@ function editSession(original,prefs,win,baseline,touchActive,finish) {
     }
 
     function focusInline() {
-        if(focus||confirmFocus) return;
-        if(!inlineFocused) {
-            inlineFocused=true;
-            saved=selection(original);
-            centerPending=saved[0]===saved[1];
-            baseline();
-        }
+        saved=selection(original);
         fit();
-    }
-
-    function enterFocus() {
-        if(scope.closed||focus||composing||!visible(original,win)) return;
-        remember();
-        cancelCenter();
-        releaseLayout();
-        confirmFocus=true;
-        focus=openFocusEditor(original,viewportBox(),saved,({value,range,scrollTop}={})=>{
-            focus=null;
-            if(value===undefined) return;
-            const changed=original.value!==value;
-            original.value=value;
-            restore(original,range);
-            saved=selection(original);
-            original.scrollTop=scrollTop;
-            if(changed) emit(original);
-        });
-        confirmFocus=false;
     }
 
     if(viewport) {
@@ -522,19 +415,13 @@ function editSession(original,prefs,win,baseline,touchActive,finish) {
     scope.listen(win,'resize',viewportChanged);
     scope.listen(doc,'selectionchange',remember);
     scope.listen(original,'select',remember);
-    scope.listen(original,'pointerdown',cancelCenter);
-    scope.listen(original,'touchstart',cancelCenter,{passive:true});
-    scope.listen(original,'contextmenu',cancelCenter);
-    scope.listen(original,'input',()=>{cancelCenter();remember();});
+    scope.listen(original,'input',remember);
     scope.listen(original,'blur',()=>{
-        inlineFocused=false;
-        composing=false;
+        hadKeyboard=false;
         releaseLayout();
     });
-    scope.listen(original,'compositionstart',()=>{composing=true;cancelCenter();});
-    scope.listen(original,'compositionend',()=>{composing=false;remember();});
     scope.listen(doc,'pointerdown',event=>{
-        if(focus||event.target===original||bar.contains(event.target)) return;
+        if(event.target===original||bar.contains(event.target)) return;
         if(!popup?.contains(event.target)) finish();
     },true);
     const living=()=>{
@@ -548,10 +435,8 @@ function editSession(original,prefs,win,baseline,touchActive,finish) {
         if(node===doc.body) break;
     }
     scope.add(()=>{
-        focus?.stop();
         releaseLayout();
         bar.remove();
     });
-    return {original,owns:event=>event.target===original||bar.contains(event.target)||
-        confirmFocus||focus?.owns(event),focusInline,openFocus:enterFocus,stop:scope.stop};
+    return {original,owns:event=>event.target===original||bar.contains(event.target),focusInline,stop:scope.stop};
 }

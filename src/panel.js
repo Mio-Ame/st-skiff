@@ -2,6 +2,8 @@ import {paint,palettes} from './theme.js';
 import {assign,organize,nativeTarget} from './ext-manager.js';
 import {label,recipe,parseRecipe,serialize} from './settings.js';
 import {noticePolicy,SCRIPT_NOTICE_ID} from './update-notice-guard.js';
+import {gitUrl} from './extension-admin.js';
+import {builtinDrawers} from './builtin-drawers.js';
 import {backupConfig,cleanSelectedConfig,formatConfigBytes,scanConfig} from './config-cleanup.js';
 
 const SVG_NS='http://www.w3.org/2000/svg';
@@ -319,6 +321,8 @@ const css=`
     padding:10px 13px;border-radius:14px;font-size:12.5px;line-height:1.45;
     background:var(--warn-bg);color:var(--warn-fg);
 }
+.skiff-pending-extension{margin:0 14px 8px;flex-shrink:0}
+.skiff-pending-extension[hidden]{display:none}
 .skiff-banner.danger{background:var(--danger-bg);color:var(--danger-fg)}
 .skiff-banner-body{flex:1 1 auto;min-width:0}
 .skiff-hero{
@@ -777,10 +781,24 @@ function optimizeTab(main,s) {
     switcher(list,s,'altGreetingsGuard','开场白按需折叠','多开场白编辑区默认逐条收起并隔离滚动，减少长文本卡顿，不改动原文。');
     switcher(list,s,'preventZoom','输入防自动放大','触屏聚焦小字号输入框时临时补齐至 16px，避免 iOS 自动缩放页面。');
     switcher(list,s,'reduceMotion','精简界面动效','缩短按钮、抽屉与提示条的过渡动画时长，提升低电量或长会话响应速度。');
+    const stash=card(main,'酒馆内置扩展');
+    switcher(stash,s,'builtinStash','内置扩展收纳','仅折叠宿主左列的已知内置抽屉，保留内部控件和功能。');
+    if(s.p.builtinStash) {
+        const list=tag(stash,'div','','skiff-quick-bar');
+        for(const [id,[name]] of Object.entries(builtinDrawers)) {
+            const kept=s.p.builtinKeep.includes(id);
+            const item=button(list,name+(kept?' · 留在外面':''),()=>{
+                const next=kept?s.p.builtinKeep.filter(k=>k!==id):[...s.p.builtinKeep,id];
+                s.set('builtinKeep',next);
+            },kept?'soft-active sm':'sm');
+            item.setAttribute('aria-pressed',String(kept));
+            item.setAttribute('aria-label','留在外面：'+name);
+        }
+    }
     const editor=card(main,'移动端长文本');
     switcher(editor,s,'mobileEditor','长文本编辑增强','触屏或窄屏编辑预设、世界书和角色卡时提供选区工具。');
     if(s.p.mobileEditor) {
-        switcher(editor,s,'editorMode','编辑空间','全屏方式也可从编辑工具栏手动进入。',{fold:'自动折叠头部',focus:'手动进入全屏'});
+        switcher(editor,s,'editorMode','编辑空间','可用酒馆原生展开图标进入放大编辑。',{fold:'自动折叠头部',focus:'保留头部'});
         for(const [key,title] of [['editorAllow','白名单 CSS 选择器'],['editorDeny','黑名单 CSS 选择器']]) {
             const r=tag(editor,'div','','skiff-row');
             const field=tag(r,'input','','skiff-input');
@@ -1076,18 +1094,18 @@ function configCleanup(main,s) {
     const list=tag(box,'div','','skiff-list');
     const selection=new Set();
     let snapshot,busy=false;
-    const labels={core:'核心保护',installed:'已安装',residual:'疑似残留'};
+    const labels={core:'核心保护',installed:'使用中',residual:'高置信疑似残留',unknown:'未识别键名'};
 
     function rescan() {
         selection.clear();
         confirmation.replaceChildren();
         try {
-            const {ctx,installed}=s.configContext();
-            snapshot=scanConfig(ctx,installed);
+            const {ctx,installed,removed}=s.configContext();
+            snapshot=scanConfig(ctx,installed,removed);
         } catch {
             snapshot={reason:'无法读取宿主配置。请稍后重新扫描。',rows:[]};
         }
-        summary.textContent=snapshot.reason||`共 ${snapshot.rows.length} 项配置。疑似残留仅代表未匹配到安装清单。`;
+        summary.textContent=snapshot.reason||`共 ${snapshot.rows.length} 项配置。未识别键名可能是仍在使用的扩展别名。`;
         renderRows();
     }
 
@@ -1102,8 +1120,16 @@ function configCleanup(main,s) {
         const query=search.value.trim().toLowerCase();
         const rows=snapshot.rows.filter(row=>(!residual.checked||row.kind==='residual')&&row.key.toLowerCase().includes(query));
         if(!rows.length) tag(list,'div','没有匹配的配置键','skiff-empty');
+        const sections=new Map();
+        const captions={residual:'高置信疑似残留',unknown:'未识别键名（可能为在用插件的别名）',protected:'受保护'};
         for(const {key,bytes,kind,selectable} of rows) {
-            const row=tag(list,'label','','skiff-row');
+            const category=kind==='core'||kind==='installed'?'protected':kind;
+            if(!sections.has(category)) {
+                const section=tag(list,'section');
+                tag(section,'h4',captions[category],'skiff-row-title');
+                sections.set(category,section);
+            }
+            const row=tag(sections.get(category),'label','','skiff-row');
             const checkbox=tag(row,'input');
             checkbox.type='checkbox';
             checkbox.checked=selection.has(key);
@@ -1118,7 +1144,7 @@ function configCleanup(main,s) {
             const info=tag(row,'div','','skiff-row-info');
             tag(info,'div',key,'skiff-row-title');
             tag(info,'div',formatConfigBytes(bytes),'skiff-row-desc');
-            tag(row,'span',labels[kind]+(kind==='residual'&&!selectable?' · 只读':''),'skiff-pill '+(kind==='residual'?'warn':'neutral'));
+            tag(row,'span',labels[kind]+((kind==='residual'||kind==='unknown')&&!selectable?' · 只读':''),'skiff-pill '+(kind==='residual'?'warn':'neutral'));
         }
         updateActions();
     }
@@ -1175,8 +1201,175 @@ function configCleanup(main,s) {
     rescan();
 }
 
+function extensionAdminTab(main,s) {
+    const admin=s.extensionAdmin;
+    const box=card(main,'扩展批量管理','仅管理第三方扩展目录。删除与重装完成后，可手动统一刷新。');
+    switcher(box,s,'repairPrompt','更新失败时显示重装入口','只在可识别的原生更新失败弹窗中显示按钮。');
+    const toolbar=tag(box,'div','','skiff-toolbar');
+    const search=input(toolbar,'搜索可卸载扩展');
+    const refresh=button(toolbar,'读取安装清单',load,'sm');
+    const del=button(toolbar,'批量删除所选',confirmDelete,'danger-ghost sm');
+    const confirmations=tag(box,'div');
+    const area=tag(box,'div','','skiff-list');
+    const selected=new Set();
+    let deletion=null;
+
+    async function load() {
+        s.adminAttempted=true;
+        try {await admin.refresh();}
+        catch(error) {if(box.isConnected) s.tell(error.message);}
+    }
+
+    function actions() {
+        refresh.disabled=admin.busy;
+        del.disabled=admin.busy||!selected.size;
+        del.textContent=selected.size?`批量删除所选（${selected.size} 项）`:'批量删除所选';
+    }
+
+    function drawRows() {
+        if(!box.isConnected) return;
+        area.replaceChildren();
+        for(const id of selected) if(!admin.rows.has(id)) selected.delete(id);
+        actions();
+        const q=search.value.trim().toLowerCase();
+        const rows=[...admin.rows.values()].filter(row=>(row.name+' '+row.label).toLowerCase().includes(q));
+        if(!rows.length) tag(area,'div',admin.busy?'正在查询宿主…':admin.loaded?'没有匹配的第三方扩展':'请先读取安装清单','skiff-empty');
+        for(const row of rows) {
+            const line=tag(area,'div','','skiff-row skiff-row-wrap');
+            const check=tag(line,'input');
+            check.type='checkbox';
+            check.setAttribute('aria-label','选择扩展 '+row.name+' '+scopeLabel(row));
+            check.checked=selected.has(row.id);
+            check.disabled=admin.busy;
+            check.onchange=()=>{
+                if(check.checked) selected.add(row.id);
+                else selected.delete(row.id);
+                deletion=null;
+                drawConfirmation();
+                actions();
+            };
+            const info=tag(line,'div','','skiff-row-info');
+            tag(info,'div',row.label&&row.label!==row.name?`${row.label} · ${row.name}`:row.name,'skiff-row-title');
+            const branch=admin.cache.get(row.id)?.branch;
+            const version=branch?`分支 ${branch}`:row.version?`v${row.version}`:'版本未报告';
+            tag(info,'div',scopeLabel(row)+' · '+version,'skiff-row-desc');
+            if(!branch&&!row.version) button(line,'读取分支',async()=>{
+                try {await admin.readBranch(row.id);}
+                catch(error) {if(box.isConnected) s.tell(error.message);}
+            },'sm').disabled=admin.busy;
+            button(line,'一键卸载并重装',()=>{
+                deletion=null;
+                void s.prepareReinstall(row.id);
+            },'sm').disabled=admin.busy;
+        }
+        if(admin.recovery.size) {
+            const section=tag(area,'section');
+            tag(section,'h4','可恢复的安装','skiff-row-title');
+            for(const plan of admin.recovery.values()) {
+                const line=tag(section,'div','','skiff-row skiff-row-wrap');
+                tag(line,'span',plan.name+' · '+scopeLabel(plan),'skiff-row-info');
+                button(line,'重试安装',()=>{
+                    deletion=null;
+                    s.reinstallPlan={...plan,retry:true,source:'本地恢复记录'};
+                    drawConfirmation();
+                },'sm').disabled=admin.busy;
+            }
+        }
+        if(admin.results.size) {
+            const progress=tag(area,'section');
+            progress.setAttribute('aria-live','polite');
+            tag(progress,'h4','操作结果','skiff-row-title');
+            for(const [id,result] of admin.results) {
+                const row=tag(progress,'div','','skiff-row');
+                const [scope,...parts]=id.split(':');
+                tag(row,'span',parts.join(':')+' · '+(scope==='global'?'全局':'局部'),'skiff-row-info');
+                tag(row,'span',result,'skiff-row-desc');
+            }
+        }
+    }
+
+    function confirmDelete() {
+        if(admin.busy||!selected.size) return;
+        s.reinstallPlan=null;
+        deletion=[...selected].map(id=>admin.rows.get(id)).filter(Boolean);
+        drawConfirmation();
+    }
+
+    function drawConfirmation() {
+        if(!box.isConnected) return;
+        confirmations.replaceChildren();
+        if(deletion?.length) {
+            const banner=tag(confirmations,'div','','skiff-banner danger');
+            const text=tag(banner,'div','','skiff-banner-body');
+            tag(text,'div',`确认删除 ${deletion.length} 项扩展？`,'skiff-row-title');
+            for(const row of deletion) tag(text,'div',row.name+' · '+scopeLabel(row),'skiff-row-desc');
+            tag(text,'p','仅删除目录，不清空 extension_settings，不刷新页面。','skiff-card-sub');
+            const ops=tag(text,'div','','skiff-row-actions');
+            button(ops,'取消',()=>{deletion=null;drawConfirmation();},'sm');
+            button(ops,'确认批量删除',async()=>{
+                const ids=deletion.map(row=>row.id);
+                deletion=null;
+                selected.clear();
+                drawConfirmation();
+                try {await admin.deleteSelected(ids);}
+                catch(error) {if(box.isConnected) s.tell(error.message);}
+            },'danger-ghost sm').disabled=admin.busy;
+            return;
+        }
+        const plan=s.reinstallPlan;
+        if(!plan) return;
+        const banner=tag(confirmations,'div','','skiff-banner');
+        const text=tag(banner,'div','','skiff-banner-body');
+        if(plan.loading) {tag(text,'div','正在读取当前仓库地址…','skiff-row-title');return;}
+        tag(text,'div',plan.name+' · '+scopeLabel(plan),'skiff-row-title');
+        const ops=tag(text,'div','','skiff-quick-bar');
+        const cancel=()=>{s.reinstallPlan=null;drawConfirmation();};
+        if(!plan.remoteUrl) {
+            tag(text,'p','未找到有效仓库地址，尚未删除任何内容。','skiff-card-sub');
+            const url=input(text,'粘贴 Git 仓库 HTTPS 或 HTTP 地址');
+            url.type='url';
+            const choose=button(text,'使用此仓库',()=>{
+                const value=gitUrl(url.value);
+                if(!value) return s.tell('仓库地址无效，需提供 HTTP(S) Git 项目地址');
+                s.reinstallPlan={...plan,remoteUrl:value,source:'手动提供'};
+                drawConfirmation();
+            },'sm');
+            choose.disabled=true;
+            url.oninput=()=>{choose.disabled=!gitUrl(url.value);};
+            button(ops,'取消',cancel,'sm');
+            return;
+        }
+        tag(text,'p',plan.remoteUrl,'skiff-card-sub');
+        tag(text,'p',(plan.source||'已确认地址')+' · 分支 '+(plan.branch||'仓库默认'),'skiff-card-sub');
+        tag(text,'p',plan.retry?'仅安装，原目录若仍存在则停止。':
+            '先删除原目录，再从此仓库安装。保留配置和原作用域，完成后暂不刷新。','skiff-card-sub');
+        button(ops,'取消',cancel,'sm');
+        button(ops,plan.retry?'确认重试安装':'确认删除并重装',async()=>{
+            cancel();
+            try {
+                if(plan.retry) await admin.retry(plan.id);
+                else await admin.reinstall(plan.id,plan.remoteUrl,plan.branch);
+            } catch(error) {if(box.isConnected) s.tell(error.message);}
+        },'danger-ghost sm').disabled=admin.busy;
+    }
+
+    function scopeLabel(row){return row.global?'全局':'局部';}
+    search.oninput=drawRows;
+    s.adminRender=()=>{
+        drawRows();
+        if(!confirmations.contains(confirmations.getRootNode().activeElement)) drawConfirmation();
+    };
+    drawRows();
+    drawConfirmation();
+    if(!s.adminAttempted) {
+        s.adminAttempted=true;
+        queueMicrotask(()=>{if(box.isConnected&&!admin.busy) void load();});
+    }
+}
+
 const TOOLS=[
     {id:'ext',label:'扩展分组',ico:'layers',render:(m,s)=>manager(m,s,false)},
+    {id:'extension-admin',label:'扩展批量管理',ico:'layers',render:extensionAdminTab},
     {id:'notice',label:'通知拦截',ico:'bell',badge:s=>s.ledger.inbox.length,render:notices},
     {id:'cleanup',label:'配置清理',ico:'trash',render:configCleanup},
 ];
@@ -1313,6 +1506,18 @@ export function panel(host,s,native=false) {
     const main=tag(modal,'main','','skiff-main');
     pages[s.page](main,s);
     if(prevScroll) main.scrollTop=prevScroll;
+
+    const pending=tag(modal,'div','','skiff-banner skiff-pending-extension');
+    const pendingText=tag(pending,'span','','skiff-banner-body');
+    const reload=button(pending,'立即刷新',s.reloadForExtensions,'sm');
+    s.pendingExtensionRender=()=>{
+        if(!pending.isConnected) return;
+        const count=s.extensionAdmin?.pending||0;
+        pending.hidden=!count;
+        pendingText.textContent=`已完成 ${count} 项扩展变更，刷新后生效`;
+        reload.disabled=!!s.extensionAdmin?.busy;
+    };
+    s.pendingExtensionRender();
 
     const footer=tag(modal,'footer','','skiff-footer');
     const status=tag(footer,'div','','skiff-status');

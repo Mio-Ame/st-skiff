@@ -7,7 +7,11 @@ import {detect,radius,formatReport} from '../src/diagnostics.js';
 import {assign,targets,organize,checkVersions} from '../src/ext-manager.js';
 import {decide,identify,sanitizeLedger} from '../src/update-notice-guard.js';
 import {lifetime} from '../src/lifetime.js';
-import {backupConfig,cleanSelectedConfig,estimateEntryBytes,formatConfigBytes,scanConfig} from '../src/config-cleanup.js';
+import {greetingLineTitle,greetingTitleMap} from '../src/greeting-titles.js';
+import {builtinDrawerKind} from '../src/builtin-drawers.js';
+import {actionableExtensions,createExtensionAdmin,createExtensionRequest,gitUrl,resolveExtensionRemote} from '../src/extension-admin.js';
+import {matchUpdateFailure} from '../src/reinstall-prompt.js';
+import {configSignals,backupConfig,cleanSelectedConfig,estimateEntryBytes,formatConfigBytes,scanConfig} from '../src/config-cleanup.js';
 
 test('全色板与极端色对比度，色相通道次序一致',()=>{
     for(const hex of [...Object.values(palettes),'#000000','#ffffff','#ff0000','#ffff00','#00ffff','#0000ff','#00ff00','#ff00ff'])
@@ -237,4 +241,145 @@ test('宿主保存失败时恢复已删除配置',async()=>{
         [],['old'],settings),/保存请求失败/);
     assert.deepEqual(Object.getOwnPropertyDescriptor(settings,'old'),before);
     assert.equal(settings.preserved,'other');
+});
+
+test('开场白标题优先只读映射，支持显式首行并拒绝无意义正文',()=>{
+    const markup=`<div><button onclick="setSwipeId(0)">初始</button><a data-index="2">雪夜</a>
+        <a onclick="switchGreeting(3)">午夜</a><a href="/swipes 5">晨光</a></div>`;
+    const scripts={scripts:[{code:`const greetingTitles = {5: '归途', 6: '重逢'};`}]};
+    const mapped=greetingTitleMap(markup,scripts,6);
+    assert.equal(mapped.get(0),'初始');
+    assert.equal(mapped.get(2),'雪夜');
+    assert.equal(mapped.get(3),'午夜');
+    assert.equal(mapped.get(4),'晨光');
+    assert.equal(mapped.get(5),'归途');
+    assert.equal(greetingTitleMap('',{greetingTitles:['第一条','第二条']},2).get(1),'第一条');
+    assert.equal(greetingTitleMap('<ul data-index-base="1"><li data-index="2">窗边</li></ul>',null,2).get(1),'窗边');
+    assert.equal(greetingLineTitle('<style>body{color:red}</style>\n# 初见雪夜\n正文。'),'初见雪夜');
+    assert.equal(greetingLineTitle('<script>setSwipeId(0)</script><summary>归途</summary>'),'归途');
+    assert.equal(greetingLineTitle('【海风】他说……'),'海风');
+    assert.equal(greetingLineTitle('这是一段普通叙述，不应被识别为作者设置的标题。'.repeat(2)),'');
+    assert.equal(greetingLineTitle('<style>foo</style><script>bar</script>'),'');
+});
+
+test('内置扩展识别只允许宿主左栏已知 ID，排除第三方及冒名嵌套',()=>{
+    const owner={id:'extensions_settings'};
+    const el={id:'tts_container',parentElement:owner,matches:()=>false,querySelector:()=>null};
+    assert.equal(builtinDrawerKind(el,owner),'tts');
+    assert.equal(builtinDrawerKind({...el,id:'third-party-tts'},owner),'');
+    assert.equal(builtinDrawerKind({...el,matches:()=>true},owner),'');
+    assert.equal(builtinDrawerKind({...el,querySelector:()=>true},owner),'');
+    const other={id:'extensions_settings2'};
+    assert.equal(builtinDrawerKind({...el,parentElement:other},other),'');
+});
+
+test('配置检测保护酒馆助手的已安装别名和运行时前缀，未识别与已卸载分层',()=>{
+    const settings={tavern_helper:{},TavernHelper:{},js_slash_runner:{},th_local:{},worldbook_organizer:{},
+        'sillytavern-My_Display_Name':{},snapshot:{},folio:{},old_demo:{},unknown_key:{}};
+    const host={getExtensionManifest:name=>name==='third-party/plugin-directory'?{display_name:'My Display Name'}:null};
+    const win={TavernHelper:{},document:{querySelectorAll:()=>[],querySelector:()=>null}};
+    const installed=configSignals(win,host,new Set(['third-party/JS-Slash-Runner','WBO','curio','ST-Folio','third-party/plugin-directory']));
+    const rows=scanConfig({extensionSettings:settings,saveSettingsDebounced(){}},installed,['old-demo']).rows;
+    for(const key of Object.keys(settings).slice(0,8)) assert.equal(rows.find(r=>r.key===key).kind,'installed',key);
+    assert.deepEqual(rows.slice(0,2).map(r=>[r.key,r.kind]),[['old_demo','residual'],['unknown_key','unknown']]);
+});
+
+test('重装先解析版本、缓存、清单，缺失或无效地址时拒绝删除',async()=>{
+    const row={name:'Test',global:true};
+    const url='https://github.com/team/live.git';
+    const cached={remoteUrl:'https://github.com/team/cache.git',branch:'stable'};
+    const manifest={homePage:'https://github.com/team/manifest'};
+    const failed=async()=>{throw Error('shallow failed');};
+    assert.equal((await resolveExtensionRemote(row,{request:async()=>({remoteUrl:url,currentBranchName:'main'}),cached,manifest})).remoteUrl,url);
+    assert.equal((await resolveExtensionRemote(row,{request:failed,cached,manifest})).remoteUrl,cached.remoteUrl);
+    assert.equal((await resolveExtensionRemote(row,{request:failed,manifest:async()=>manifest})).remoteUrl,manifest.homePage);
+    assert.equal((await resolveExtensionRemote(row,{request:failed})).remoteUrl,'');
+    for(const invalid of ['javascript:alert(1)','file:///tmp/a','https://name:key@github.com/user/repo','https://github.com/user/repo/tree/main','https://github.com/user/repo?token=secret']) assert.equal(gitUrl(invalid),'');
+    const scope=lifetime(),calls=[];
+    const admin=createExtensionAdmin(scope,{request:async route=>{calls.push(route);throw Error();}});
+    await assert.rejects(admin.reinstall('global:Test','not-a-url','main'),/有效的 Git/);
+    assert.deepEqual(calls,[]);
+    scope.stop();
+});
+
+test('批量删除串行且单项失败继续，重装失败后只重试安装',async()=>{
+    const scope=lifetime(),calls=[];
+    const names=new Set(['A','B','C','R','st-skiff','system-test']);
+    let active=0,peak=0,first=true;
+    const admin=createExtensionAdmin(scope,{request:async(route,body)=>{
+        if(route==='discover') return [...names].map(name=>({name:'third-party/'+name,
+            type:name==='system-test'?'system':name==='R'?'global':'local'}));
+        calls.push([route,body]);
+        active++;peak=Math.max(peak,active);
+        await new Promise(resolve=>setTimeout(resolve,2));
+        active--;
+        if(route==='delete') {
+            if(body.extensionName==='B') throw Error('失败');
+            names.delete(body.extensionName);
+        }
+        if(route==='install'&&first) {first=false;throw Error('离线');}
+        return true;
+    }});
+    await admin.deleteSelected(['local:A','local:B','local:st-skiff','local:C','local:system-test']);
+    assert.deepEqual(calls.map(([,b])=>b.extensionName),['A','B','C']);
+    assert.equal(peak,1);
+    assert.equal(admin.pending,2);
+    assert.equal(admin.results.get('local:B'),'失败');
+    await assert.rejects(admin.reinstall('global:R','https://github.com/team/R.git','stable'),/离线/);
+    assert.equal(admin.pending,3);
+    assert.equal(admin.recovery.get('global:R').branch,'stable');
+    await admin.retry('global:R');
+    assert.deepEqual(calls.slice(-3),[
+        ['delete',{extensionName:'R',global:true}],
+        ['install',{url:'https://github.com/team/R.git',branch:'stable',global:true}],
+        ['install',{url:'https://github.com/team/R.git',branch:'stable',global:true}],
+    ]);
+    assert.equal(admin.pending,3);
+    assert.equal(admin.recovery.size,0);
+    scope.stop();
+});
+
+test('失败提示必须精确匹配已装扩展，安全模式取消在途请求',async()=>{
+    const rows=actionableExtensions([{name:'third-party/Repair',type:'local'},{name:'third-party/st-skiff',type:'global'}]);
+    assert.equal(matchUpdateFailure('Repair','更新失败，删掉这个扩展再重装',rows)?.id,'local:Repair');
+    assert.equal(matchUpdateFailure('Repair','更新成功',rows),null);
+    assert.equal(matchUpdateFailure('unknown','Failed to update extension',rows),null);
+    assert.equal(matchUpdateFailure('st-skiff','Failed to update extension',rows),null);
+    const scope=lifetime();
+    let signal;
+    const request=createExtensionRequest(scope,()=>({}),(_url,opts)=>{signal=opts.signal;return new Promise(()=>{});},25);
+    const running=request('version',{extensionName:'Repair'},true);
+    scope.stop();
+    assert.ok(signal.aborted);
+    await assert.rejects(running,/已取消/);
+});
+
+test('扩展 API 超时、逻辑失败及安全模式后拒绝继续请求',async()=>{
+    const scope=lifetime();
+    const request=createExtensionRequest(scope,()=>({'Content-Type':'application/json'}),
+        async()=>Response.json({ok:false}),30);
+    await assert.rejects(request('delete',{extensionName:'A',global:false}),/未确认变更成功/);
+    scope.stop();
+    await assert.rejects(request('discover',undefined,true),/已取消/);
+    const timed=lifetime();
+    const timeout=createExtensionRequest(timed,()=>({}),()=>new Promise(()=>{}),5);
+    await assert.rejects(timeout('version',{extensionName:'A'},true),/超时/);
+    timed.stop();
+});
+
+test('缓存分支与作用域恢复，版本查询自动保存恢复地址且不写入配置正文',async()=>{
+    const memory=new Map();
+    const local={getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)};
+    const scope=lifetime();
+    const admin=createExtensionAdmin(scope,{
+        local,request:async route=>route==='discover'?[{name:'third-party/A',type:'global'}]:{
+            remoteUrl:'https://github.com/team/A.git',currentBranchName:'release/test'},
+    });
+    await admin.refresh();
+    await admin.readBranch('global:A');
+    assert.equal(admin.cache.get('global:A').branch,'release/test');
+    const second=createExtensionAdmin(lifetime(),{local,request:async()=>{}});
+    assert.equal(second.cache.get('global:A').global,true);
+    assert.equal(second.cache.get('global:A').remoteUrl,'https://github.com/team/A.git');
+    scope.stop();
 });

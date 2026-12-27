@@ -1,5 +1,5 @@
 export const flags = ['groupsOn','checks','notices','iosTileWake','altGreetingsGuard',
-    'preventZoom','reduceMotion','box','spikes','mobileEditor'];
+    'preventZoom','reduceMotion','box','spikes','mobileEditor','builtinStash','repairPrompt'];
 export const strategies = ['normal','first','skip'];
 export const policies = ['normal','3','7','30','inbox','mute'];
 export const defaults = ['优先更新','日常常用','美化与主题','暂不更新'];
@@ -36,6 +36,8 @@ export function clean(v={}) {
         schema:1, mode:pick(['auto','light','dark'],v.mode),
         color:typeof v.color==='string' && /^#[a-f\d]{6}$/i.test(v.color) ? v.color : '#4e6882',
         ...Object.fromEntries(flags.map(k=>[k,v[k]===true])),
+        builtinKeep:Array.isArray(v.builtinKeep)?[...new Set(v.builtinKeep.filter(k=>
+            typeof k==='string'&&/^[a-zA-Z]{1,20}$/.test(k)))].slice(0,32):[],
         editorMode:pick(['fold','focus'],v.editorMode),
         editorAllow:selector(v.editorAllow),
         editorDeny:selector(v.editorDeny),
