@@ -76,12 +76,21 @@ test('检查仅请求目标的只读版本端点，可中断',async t=>{
         (id,r)=>{results.push([id,r]);controller.abort();});
     assert.deepEqual(results,[['x','可更新']]);
 });
-test('更新判定拒绝删除、保存错误和 TT 授权',()=>{
-    const names=['ABC'];
-    for(const msg of ['确认删除 ABC 有新版本','保存失败 ABC 有新版本','授权 ABC 有新版本','ABC 有新版本，是否信任','ABC update available grant permission','XYZ 有新版本'])
+test('更新判定拒绝删除、保存错误和 TT 授权，并支持酒馆助手脚本更新',()=>{
+    const names=['ABC','酒馆助手脚本'];
+    for(const msg of ['确认删除 ABC 有新版本','保存失败 ABC 有新版本','授权 ABC 有新版本','ABC 有新版本，是否信任','ABC update available grant permission','XYZ 有新版本','删除脚本「测试」有新版本'])
         assert.equal(identify(msg,names),undefined);
     assert.equal(identify('插件 ABC 有新版本 v2.5.1',names),'ABC');
     assert.equal(identify('ABC update available',names),'ABC');
+    assert.equal(identify('酒馆助手 脚本「状态栏」有新版本 v1.2.0',names),'酒馆助手脚本');
+    assert.equal(identify('全局脚本「美化」有可用更新',names),'酒馆助手脚本');
+    assert.equal(identify('酒馆助手 有新版本 v3.1.0',names),'酒馆助手脚本');
+});
+test('直接选择的扩展通知策略优先于旧关键词规则',()=>{
+    const broader={keyword:'demo',policy:'mute'};
+    const exact={keyword:'Demo Tool',policy:'normal'};
+    assert.equal(decide('Demo Tool',[broader,exact],sanitizeLedger(null),1),'show');
+    assert.equal(decide('Demo Extra',[broader,exact],sanitizeLedger(null),1),'mute');
 });
 for(const policy of ['3','7','30','mute','inbox','normal']) test('更新频率 '+policy,()=>{
     const ledger=sanitizeLedger(null);

@@ -1,6 +1,7 @@
 import {paint,palettes} from './theme.js';
 import {assign,organize,nativeTarget} from './ext-manager.js';
 import {label,recipe,parseRecipe,serialize} from './settings.js';
+import {noticePolicy,SCRIPT_NOTICE_ID} from './update-notice-guard.js';
 
 const SVG_NS='http://www.w3.org/2000/svg';
 const ICONS={
@@ -19,6 +20,7 @@ const ICONS={
     trash:['M4 7h16','M10 11v6','M14 11v6','M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12','M9 7V4h6v3'],
     plus:['M12 5v14','M5 12h14'],
     layers:['M12 3l9 4.5-9 4.5-9-4.5L12 3z','M3 12l9 4.5 9-4.5','M3 16.5L12 21l9-4.5'],
+    bell:['M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8','M10.3 21a2 2 0 0 0 3.4 0'],
     power:['M12 3v8','M6.8 6.8a7.5 7.5 0 1 0 10.4 0'],
 };
 
@@ -160,7 +162,7 @@ const css=`
 .skiff-icon-btn.danger:hover{background:var(--danger-bg);color:var(--danger-fg)}
 .skiff-nav-wrap{padding:0 16px 12px;flex-shrink:0}
 .skiff-nav{
-    display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;
     padding:3px;border-radius:14px;background:var(--track-bg);
 }
 .skiff-tab{
@@ -176,6 +178,22 @@ const css=`
     box-shadow:var(--pill-shadow);
 }
 .skiff-tab:focus-visible{outline:2px solid rgb(var(--accent));outline-offset:-2px}
+.skiff-tool-bar{
+    display:flex;align-items:center;gap:7px;overflow-x:auto;
+    padding:2px 0;flex-shrink:0;scrollbar-width:none;
+}
+.skiff-tool-bar::-webkit-scrollbar{display:none}
+.skiff-tool-pill{
+    appearance:none;border:1px solid var(--card-border);background:var(--card-bg);color:var(--fg-muted);
+    font:inherit;font-size:12.5px;font-weight:550;padding:6px 12px;border-radius:999px;
+    display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;flex-shrink:0;
+    box-shadow:var(--card-hi);transition:background .15s ease,border-color .15s ease,color .15s ease;
+}
+.skiff-tool-pill:hover{color:var(--fg);border-color:var(--btn-border)}
+.skiff-tool-pill.is-active{
+    background:rgba(var(--accent),.13);border-color:rgba(var(--accent),.40);
+    color:rgb(var(--accent));font-weight:600;
+}
 .skiff-main{
     flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
     padding:0 16px 14px;display:flex;flex-direction:column;gap:12px;
@@ -202,7 +220,7 @@ const css=`
 .skiff-row:first-child{padding-top:4px}
 .skiff-row:last-child{padding-bottom:2px;border-bottom:0}
 .skiff-row-wrap{flex-wrap:wrap}
-.skiff-row-info{flex:1 1 150px;min-width:0}
+.skiff-row-info{flex:1 1 140px;min-width:0}
 .skiff-row-title{font-size:13.5px;font-weight:550;color:var(--fg);line-height:1.35}
 .skiff-row-desc{font-size:12px;color:var(--fg-muted);margin-top:2px;line-height:1.45}
 .skiff-row-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0}
@@ -240,7 +258,10 @@ const css=`
 .skiff-select.pill{
     font-size:11.5px;font-weight:500;min-height:26px;padding:2px 8px;
     border-radius:999px;background:var(--track-bg);border-color:transparent;
-    color:var(--fg-muted);max-width:96px;
+    color:var(--fg-muted);max-width:104px;
+}
+.skiff-select.pill.is-active{
+    background:rgba(var(--accent),.13);color:rgb(var(--accent));font-weight:600;
 }
 .skiff-select.pill:hover{background:var(--btn-hover);color:var(--fg)}
 .skiff-select:focus-visible,.skiff-input:focus-visible,.skiff-textarea:focus-visible{
@@ -277,7 +298,8 @@ const css=`
 .skiff-switch-input:focus-visible + .skiff-switch-track{outline:2px solid rgb(var(--accent));outline-offset:2px}
 .skiff-pill{
     display:inline-flex;align-items:center;gap:4px;
-    font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;line-height:1.5;white-space:nowrap;flex-shrink:0;
+    font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;line-height:1.5;
+    white-space:nowrap;flex-shrink:0;
 }
 .skiff-pill.ok{background:var(--ok-bg);color:var(--ok-fg)}
 .skiff-pill.warn{background:var(--warn-bg);color:var(--warn-fg)}
@@ -463,7 +485,7 @@ const css=`
     .skiff-main{padding:0 14px 12px}
     .skiff-footer{padding:9px 14px}
     .skiff-card{padding:12px 13px;border-radius:16px}
-    .skiff-tab{font-size:12.5px}
+    .skiff-tab{font-size:13px}
 }
 @media (max-width:360px){
     .skiff-metrics{gap:7px}
@@ -642,6 +664,13 @@ function renderHealthDetails(parent,stats,s) {
     }
 }
 
+function quickToggle(parent,labelText,active,onToggle) {
+    const b=button(parent,active?'已开启 · '+labelText:labelText,onToggle,active?'soft-active sm':'sm');
+    b.setAttribute('aria-pressed',String(!!active));
+    if(active) b.prepend(icon('check',13));
+    return b;
+}
+
 function health(main,s) {
     if(s.crash.length) {
         const alert=tag(main,'div','','skiff-banner danger');
@@ -690,9 +719,18 @@ function health(main,s) {
         const hasQuick=a.heavy||a.largeText||a.nodes>6000||a.images;
         if(hasQuick) {
             const quick=tag(c,'div','','skiff-quick-bar');
-            if(a.heavy) button(quick,'限制重模糊',()=>s.set('blurGuard','cap'),'sm');
-            if(a.largeText) button(quick,'开场白按需折叠',()=>s.set('altGreetingsGuard',true),'sm');
-            if(a.nodes>6000) button(quick,'精简界面动效',()=>s.set('reduceMotion',true),'sm');
+            if(a.heavy) {
+                const on=s.p.blurGuard!=='off';
+                quickToggle(quick,'限制重模糊',on,()=>s.set('blurGuard',on?'off':'cap',on?'已关闭「限制重模糊」':'已开启「限制重模糊」'));
+            }
+            if(a.largeText) {
+                const on=!!s.p.altGreetingsGuard;
+                quickToggle(quick,'开场白按需折叠',on,()=>s.set('altGreetingsGuard',!on,on?'已关闭「开场白按需折叠」':'已开启「开场白按需折叠」'));
+            }
+            if(a.nodes>6000) {
+                const on=!!s.p.reduceMotion;
+                quickToggle(quick,'精简界面动效',on,()=>s.set('reduceMotion',!on,on?'已关闭「精简界面动效」':'已开启「精简界面动效」'));
+            }
             if(a.images) tag(quick,'span','检测到超清原图，建议压缩后再导入','skiff-card-sub');
         }
     }
@@ -703,7 +741,7 @@ function health(main,s) {
     switcher(list,s,'spikes','页面突增监控','需先开启会话记录；单次批量新增 ≥ 500 个节点时记录峰值。');
 }
 
-function guards(main,s) {
+function optimizeTab(main,s) {
     const activePlugins=(s.env?.plugins||[]).filter(p=>p.status!=='已禁用');
     if(activePlugins.length) {
         const banner=tag(main,'div','','skiff-banner');
@@ -711,7 +749,7 @@ function guards(main,s) {
         const body=tag(banner,'div','','skiff-banner-body');
         body.textContent='检测到同类优化扩展（'+activePlugins.map(p=>p.name).join('、')+'），重叠选项已在下方标注避让提示，可按需自行决定。';
     }
-    const c=card(main,'渲染与触控');
+    const c=card(main,'默认性能优化','面向渲染、触控与长会话的独立开关，全部按需启用。');
     const list=tag(c,'div','','skiff-list');
     switcher(list,s,'blurGuard','重度毛玻璃降级','限制浮层中超过 12px 的高斯模糊，减轻 GPU 合成压力，不影响聊天区与编辑器。',{off:'关闭',cap:'限制至 10px',disable:'禁用重模糊'});
     switcher(list,s,'iosTileWake','防白屏重绘','大型弹窗关闭后触发轻量化画面重绘，缓解 iOS 滚动或切屏后聊天区出现空白块。');
@@ -744,7 +782,7 @@ const priority={normal:'常规',first:'优先检查',skip:'跳过检查'};
 function manager(main,s,native) {
     const p=s.p;
     if(!native) {
-        const swCard=card(main,'扩展管理');
+        const swCard=card(main,'扩展分组与检查');
         const list=tag(swCard,'div','','skiff-list');
         switcher(list,s,'groupsOn','分组与折叠','在管理扩展窗口附加独立分组视图。');
         switcher(list,s,'checks','选择性检查','仅查询只读版本接口，不会自动安装。');
@@ -789,7 +827,7 @@ function manager(main,s,native) {
             if(!name||p.groups.some(g=>g.name===name)||p.groups.length>=64) return s.tell('名称无效、重复或已达 64 组');
             p.groups.push({name,policy:'normal',folded:false});
             s.addingGroup=false;
-            s.save();
+            s.save(`已创建分组「${name}」`);
         },'primary sm');
     }
 
@@ -825,8 +863,7 @@ function manager(main,s,native) {
                     for(const id of s.selected) assign(p,id,{group:val});
                     const moved=s.selected.size;
                     s.selected.clear();
-                    s.save();
-                    s.tell(`已将 ${moved} 项移入「${title}」`);
+                    s.save(`已将 ${moved} 项移入「${title}」`);
                 };
             }
         }
@@ -866,7 +903,7 @@ function manager(main,s,native) {
                 delBtn.onclick=()=>{
                     p.groups.splice(i,1);
                     for(const e of p.entries) if(e.group===name) e.group='';
-                    s.save();
+                    s.save(`已解散分组「${name}」`);
                 };
             } else {
                 const labelWrap=tag(head,'span','','skiff-group-toggle');
@@ -920,26 +957,67 @@ function manager(main,s,native) {
 }
 
 const modes={normal:'正常显示',3:'每 3 天',7:'每 7 天',30:'每 30 天',inbox:'仅收件箱',mute:'完全静音'};
+function setNoticePolicy(s,keyword,policy) {
+    const idx=s.p.rules.findIndex(r=>r.keyword.toLowerCase()===keyword.toLowerCase());
+    const inherited=noticePolicy(keyword,s.p.rules.filter((_,i)=>i!==idx));
+    if(policy==='normal' && inherited==='normal') {
+        if(idx>=0) s.p.rules.splice(idx,1);
+    } else if(idx>=0) {
+        s.p.rules[idx].policy=policy;
+    } else if(s.p.rules.length<128) {
+        s.p.rules.push({keyword,policy});
+    } else {
+        s.tell('通知规则已达上限');
+        return;
+    }
+    s.save(`${keyword}：${modes[policy]}`);
+}
+
 function notices(main,s) {
-    const c=card(main,'通知策略');
-    const list=tag(c,'div','','skiff-list');
-    switcher(list,s,'notices','更新提示频控','仅匹配已识别扩展的明确更新提示，关键词按顺序首次命中生效。');
-    const rules=s.p.rules;
-    rules.forEach((rule,i)=>{
-        const r=tag(list,'div','','skiff-row skiff-row-wrap');
-        tag(r,'div',rule.keyword,'skiff-row-info skiff-row-title');
-        const ops=tag(r,'div','','skiff-row-actions');
-        choice(ops,'策略',modes,rule.policy,v=>{rule.policy=v;s.save();},'pill');
-        button(ops,'移除',()=>{rules.splice(i,1);s.save();},'danger-ghost sm');
-    });
-    const add=tag(list,'div','','skiff-row skiff-row-wrap');
-    const key=input(add,'扩展名或关键词');
-    button(add,'添加规则',()=>{
-        const keyword=label(key.value);
-        if(!keyword||rules.length>=128||rules.some(x=>x.keyword===keyword)) return s.tell('关键词无效、重复或已达上限');
-        rules.push({keyword,policy:'normal'});
-        s.save();
-    },'sm');
+    const c=card(main,'更新通知拦截');
+    const swList=tag(c,'div','','skiff-list');
+    switcher(swList,s,'notices','启用更新通知频控','直接为已安装扩展或酒馆助手脚本选择提示频率，错误与授权弹窗始终放行。');
+
+    const toolbar=tag(c,'div','','skiff-toolbar');
+    toolbar.style.marginTop='8px';
+    const searchWrap=tag(toolbar,'div','','skiff-search-wrap');
+    searchWrap.append(icon('search',14));
+    const search=input(searchWrap,'筛选扩展或脚本',s.noticeQuery||'');
+
+    const area=tag(c,'div');
+    search.oninput=()=>{s.noticeQuery=search.value;drawList();};
+
+    function drawList() {
+        area.replaceChildren();
+        const items=[
+            {id:SCRIPT_NOTICE_ID,desc:'拦截酒馆助手及内置/全局脚本的更新提示'},
+            ...[...s.list.keys()].map(id=>({id,desc:''})),
+        ];
+        const seen=new Set(items.map(x=>x.id.toLowerCase()));
+        for(const r of s.p.rules) {
+            if(!seen.has(r.keyword.toLowerCase())) {
+                items.push({id:r.keyword,desc:'已保存规则'});
+                seen.add(r.keyword.toLowerCase());
+            }
+        }
+        const q=(s.noticeQuery||'').trim().toLowerCase();
+        const filtered=items.filter(x=>!q||x.id.toLowerCase().includes(q)||x.desc.toLowerCase().includes(q));
+        if(!filtered.length) {
+            tag(area,'div','没有匹配的扩展或脚本','skiff-empty');
+            return;
+        }
+        const list=tag(area,'div','','skiff-list');
+        list.style.marginTop='6px';
+        for(const item of filtered) {
+            const current=noticePolicy(item.id,s.p.rules);
+            const r=tag(list,'div','','skiff-row');
+            const info=tag(r,'div','','skiff-row-info');
+            tag(info,'div',item.id,'skiff-row-title');
+            if(item.desc) tag(info,'div',item.desc,'skiff-row-desc');
+            choice(r,item.id+' 通知策略',modes,current,v=>setNoticePolicy(s,item.id,v),current!=='normal'?'pill is-active':'pill');
+        }
+    }
+    drawList();
 
     const box=tag(main,'article','','skiff-card');
     const head=tag(box,'div','','skiff-card-head');
@@ -957,6 +1035,29 @@ function notices(main,s) {
             button(r,'放行提示',()=>s.release(item.id),'sm');
         }
     }
+}
+
+const TOOLS=[
+    {id:'ext',label:'扩展分组',ico:'layers',render:(m,s)=>manager(m,s,false)},
+    {id:'notice',label:'通知拦截',ico:'bell',badge:s=>s.ledger.inbox.length,render:notices},
+];
+
+function toolsTab(main,s) {
+    const bar=tag(main,'div','','skiff-tool-bar');
+    bar.setAttribute('role','tablist');
+    const active=TOOLS.find(t=>t.id===s.tool)||TOOLS[0];
+    for(const t of TOOLS) {
+        const pill=tag(bar,'button','','skiff-tool-pill'+(t.id===active.id?' is-active':''));
+        pill.type='button';
+        pill.setAttribute('role','tab');
+        pill.setAttribute('aria-selected',String(t.id===active.id));
+        pill.append(icon(t.ico,14));
+        tag(pill,'span',t.label);
+        const count=t.badge?.(s)||0;
+        if(count) tag(pill,'span',String(count),'skiff-pill neutral');
+        pill.onclick=()=>{s.tool=t.id;s.draw();};
+    }
+    active.render(main,s);
 }
 
 function settings(main,s) {
@@ -988,16 +1089,16 @@ function settings(main,s) {
     color.setAttribute('aria-label','自定义颜色');
     color.onchange=()=>s.set('color',color.value);
 
-    const plans=card(main,'优化配方','套用会重置功能开关，保留外观、分组与规则。');
+    const plans=card(main,'快捷配方','套用会重置功能开关，保留外观、分组与通知规则。');
     const presets=tag(plans,'div','','skiff-row-actions');
     for(const [key,name] of Object.entries({'diag-only':'仅诊断与管理',balanced:'日常轻护','ios-low-mem':'低内存 iOS'}))
-        button(presets,name,()=>{Object.assign(s.p,recipe(key));s.save();},'sm');
+        button(presets,name,()=>{Object.assign(s.p,recipe(key));s.save(`已套用「${name}」配方`);},'sm');
     const field=tag(plans,'textarea','','skiff-textarea');
     field.placeholder='在此粘贴 JSON，导入将替换当前配方、分组与规则。';
     const io=tag(plans,'div','','skiff-quick-bar');
-    button(io,'导出 JSON',()=>{field.value=serialize(s.p);field.select();},'sm');
+    button(io,'导出 JSON',()=>{field.value=serialize(s.p);field.select();s.tell('已导出配置 JSON');},'sm');
     button(io,'导入并替换',()=>{
-        try {s.p=parseRecipe(field.value);s.save();} catch {s.tell('配方格式或版本不正确');}
+        try {s.p=parseRecipe(field.value);s.save('已导入配置');} catch {s.tell('配方格式或版本不正确');}
     },'primary sm');
 }
 
@@ -1060,7 +1161,8 @@ export function panel(host,s,native=false) {
     const navWrap=tag(modal,'div','','skiff-nav-wrap');
     const nav=tag(navWrap,'nav','','skiff-nav');
     nav.setAttribute('role','tablist');
-    const pages={体检:health,护航:guards,扩展:manager,通知:notices,配方:settings};
+    const pages={体检:health,优化:optimizeTab,工具:toolsTab,设置:settings};
+    if(!pages[s.page]) s.page='体检';
     for(const title of Object.keys(pages)) {
         const tab=tag(nav,'button',title,'skiff-tab'+(s.page===title?' is-active':''));
         tab.type='button';

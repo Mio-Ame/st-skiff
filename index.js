@@ -4,7 +4,7 @@ import {track,previous,ring} from './src/blackbox.js';
 import {lifetime} from './src/lifetime.js';
 import {optimize} from './src/optimizers.js';
 import {catalog,checkVersions,enhance,targets} from './src/ext-manager.js';
-import {guard,sanitizeLedger} from './src/update-notice-guard.js';
+import {guard,sanitizeLedger,SCRIPT_NOTICE_ID} from './src/update-notice-guard.js';
 import {panel} from './src/panel.js';
 import {installMobileEditor} from './src/mobile-editor.js';
 
@@ -85,7 +85,7 @@ export async function enable(win=window,explicit=true) {
     }
 
     const s={
-        p:clean(prefs?.schema===1?prefs:{}),page:'体检',query:'',crash:previous(events),
+        p:clean(prefs?.schema===1?prefs:{}),page:'体检',tool:'ext',query:'',noticeQuery:'',crash:previous(events),
         results:new Map(),ledger:sanitizeLedger(ledger),message:'',isOpen:false,
         batchMode:false,selected:new Set(),addingGroup:false,detailOpen:false,
         stop:disable,
@@ -139,10 +139,10 @@ export async function enable(win=window,explicit=true) {
                 if(!life.closed) win.prompt('请手动复制脱敏诊断报告',report);
             }
         },
-        set(k,v) {s.p[k]=v;s.save();},
-        save() {
+        set(k,v,msg) {s.p[k]=v;s.save(msg);},
+        save(msg='已应用') {
             s.p=clean(s.p);
-            s.message='已应用';
+            s.message=msg;
             db.write('prefs',s.p).then(ok=>{if(!ok) s.tell('无法写入存储，仅本次生效');});
             apply();
             s.draw();
@@ -212,9 +212,9 @@ export async function enable(win=window,explicit=true) {
                 panel(el,s,true);
             });
         }
-        if(p.notices) guard(controls,[...s.list.keys()],p.rules,s.ledger,()=>{
+        if(p.notices) guard(controls,[...s.list.keys(),SCRIPT_NOTICE_ID],p.rules,s.ledger,()=>{
             db.write('ledger',s.ledger);
-            if(s.page==='通知') s.draw();
+            if(s.page==='工具'&&s.tool==='notice') s.draw();
         });
     }
     life.add(()=>{

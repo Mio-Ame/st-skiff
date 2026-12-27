@@ -77,8 +77,8 @@ try {
      check(!forbidden.test(panel().textContent),'forbidden text '+text);
    }
  }
- click('配方'); click('低内存 iOS');
- click('扩展');
+ click('设置'); click('低内存 iOS');
+ click('工具');
  check(panel().textContent.includes('OnlyRegistry'),'real host module');
  const fallback=panel().textContent.includes('请打开宿主');
  check(!fallback,'installed catalog');
@@ -87,18 +87,20 @@ try {
  click('全选当前');
  click('优先更新');
  click('完成');
- click('护航');
+ click('优化');
  check(panel().querySelector('.badge'),'avoidance');
  check(panel().textContent.includes('防白屏重绘'),'friendly guard copy');
  for(const el of [...panel().querySelectorAll('input')]) check(el.checked!==undefined,'checkbox');
- click('通知');
+ click('工具'); click('通知拦截');
  panel().querySelector('input[type=checkbox]').click();
- panel().querySelector('input[placeholder]').value='Demo';
- click('添加规则');
- const select=panel().querySelector('select');
- select.value='inbox';select.dispatchEvent(new Event('change'));
+ const demoSelect=panel().querySelector('select[aria-label="Demo 通知策略"]');
+ check(demoSelect,'direct extension notice select');
+ demoSelect.value='inbox';demoSelect.dispatchEvent(new Event('change'));
+ const scriptSelect=panel().querySelector('select[aria-label="酒馆助手脚本 通知策略"]');
+ check(scriptSelect,'script notice select');
+ scriptSelect.value='mute';scriptSelect.dispatchEvent(new Event('change'));
  const container=document.querySelector('#toast-container');
- container.innerHTML='<div class="toast-info">Demo 有新版本</div><div class="toast-info">授权 Demo 有新版本</div>';
+ container.innerHTML='<div class="toast-info">Demo 有新版本</div><div class="toast-info">酒馆助手 脚本「状态栏」有新版本</div><div class="toast-info">授权 Demo 有新版本</div>';
  await tick();
  check(container.children.length===1&&container.textContent.startsWith('授权'),'toast filter');
  check(panel().textContent.includes('放行提示'),'inbox');
@@ -106,7 +108,10 @@ try {
  click('体检');click('开始体检');
  check(panel().querySelectorAll('.skiff-metric').length===4,'health 2x2 metrics');
  check(panel().querySelector('.skiff-detail'),'expandable health detail');
- check(panel().textContent.includes('查看体检明细'),'health detail label');
+ click('已开启 · 限制重模糊');
+ check(panel().textContent.includes('已关闭「限制重模糊」'),'quick toggle off feedback');
+ click('限制重模糊');
+ check(panel().textContent.includes('已开启 · 限制重模糊'),'quick toggle on feedback');
  click('安全模式'); disable();
  await tick();
  check(document.body.innerHTML===original&&!document.head.querySelector('style'),'global residue');
@@ -210,7 +215,7 @@ try {
 } catch(err) {document.title='FAIL '+err.message}
 </script>`;
 const browser=process.env.SKIFF_CHROMIUM||'chromium';
-test('真实 DOM 下固定高度弹窗、体检明细、批量分组、独立开关与全局幂等清理',async t=>{
+test('真实 DOM 下四栏导航、诊断快捷开关、通知拦截、长文本编辑与全局清理',async t=>{
     const script=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
     execFileSync(process.execPath,['--input-type=module','--check'],{input:script});
     const profile=mkdtempSync(join(tmpdir(),'skiff-'));
