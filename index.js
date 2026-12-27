@@ -134,7 +134,7 @@ export async function enable(win=window,explicit=true) {
             const report=formatReport({version:'0.1.0',environment:s.env,stats:s.stats,previous:s.crash,events:readLog()});
             try {
                 await navigator.clipboard.writeText(report);
-                s.tell('已复制 AI 诊断报告');
+                s.tell('已复制脱敏诊断报告');
             } catch {
                 if(!life.closed) win.prompt('请手动复制脱敏诊断报告',report);
             }
@@ -184,8 +184,7 @@ export async function enable(win=window,explicit=true) {
 
     function refresh() {
         s.list=catalog(host);
-        s.env=detect(win,[...s.list.keys(),...Object.keys(ctx.extensionSettings||{})],
-            ctx.extensionSettings?.disabledExtensions||[]);
+        s.env=detect(win,[...s.list.keys()],ctx.extensionSettings?.disabledExtensions||[]);
     }
     function apply() {
         controls?.stop();

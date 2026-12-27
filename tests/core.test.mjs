@@ -107,6 +107,7 @@ test('宿主分代与同类优化插件避让，禁用状态优先且不包含�
     const ids=['third-party/ST-BaiBai-Tools','cocktail','baibaitt','cocktail-plus','omnic-core-engine','st-mate','snapshot','wbo'];
     const env=detect({__TAURITAVERN__:{version:'2.5.1'}},ids,['st-mate']);
     assert.equal(env.plugins.length,6);
+    assert.deepEqual(detect({},[],['st-mate']).plugins,[]);
     assert.ok(env.hints.preventZoom.includes('柏宝箱'));
     assert.ok(env.hints.iosTileWake.includes('鸡尾酒'));
     assert.ok(!env.hints.blurGuard.includes('砚台'));
@@ -122,19 +123,22 @@ test('AI 脱敏诊断报告包含区域分布、重模糊与长任务且无敏�
             detail:{
                 scanMs:18,hiddenNodes:2400,willChange:6,animated:3,
                 regions:[{label:'聊天消息区',target:'#chat',nodes:6400,pct:50.9}],
-                filterHotspots:[{target:'div.drawer',count:42,maxBlur:10}],
-                heavyItems:[{target:'div.overlay.sk-private',blurPx:25,visible:true}],
-                largeTextItems:[{target:'textarea',parent:'div.alternate_greetings_list',chars:24000}],
+                filterHotspots:[{label:'扩展设置区 › .drawer',target:'.drawer',count:42,maxBlur:10}],
+                topPanels:[{label:'扩展面板 › #sk-private',target:'#sk-private',nodes:200,pct:1.6}],
+                heavyItems:[{label:'页面浮层/顶层 › .overlay',target:'div.overlay.sk-private',blurPx:25,visible:true,count:1}],
+                largeTextItems:[{label:'其他开场白编辑区',target:'.alternate_greetings_list',chars:24000}],
                 imageItems:[],
             },
         },
         events:[{type:'long',at:100,value:240},{type:'growth',at:200,value:620,url:'https://secret.example'}],
     });
-    assert.ok(report.includes('DOM 节点分布'));
-    assert.ok(report.includes('聊天消息区（#chat）：6400 节点'));
-    assert.ok(report.includes('div.overlay：blur(25px)'));
-    assert.ok(report.includes('主线程长任务（>100ms）：1 次，最长 240ms'));
+    assert.ok(report.includes('页面元素分布'));
+    assert.ok(report.includes('聊天消息区（#chat）：6400 个元素'));
+    assert.ok(report.includes('页面浮层/顶层 › div.overlay × 1：blur(25px)'));
+    assert.ok(report.includes('主线程卡顿（>100ms）：1 次，最长 240ms'));
+    assert.ok(report.includes('其他开场白编辑区（.alternate_greetings_list）'));
     assert.ok(report.includes('单批最高 +620'));
+    assert.ok(report.includes('扩展面板 › 元素：200 个元素'));
     assert.ok(!report.includes('sk-private'));
     assert.ok(!report.includes('secret.example'));
     assert.ok(report.includes('```json'));

@@ -25,7 +25,7 @@ https://github.com/Mio-Ame/st-skiff.git
 | 防输入放大 | 聚焦时将触屏小字号输入控件临时调整到 16px，跳过 CodeMirror，离焦即恢复 |
 | 低功耗动效 | 缩短已知按钮、抽屉图标与提示组件的动画，不更改聊天虚拟化 |
 | 黑匣子 | 单独开启，会话启动/退出、错误类别、超过 100ms 的长任务。DOM 突增记录另有独立开关，仅记录单批 ≥500 个新增节点的计数 |
-| 性能体检 | 点击时扫描总节点、背景滤镜、高模糊、超长文本框与超大原图。显示风险、区域分布、重模糊明细、长文本与原图统计。可复制 Markdown 报告，内附 JSON 数据 |
+| 性能体检 | 点击时扫描总节点、背景滤镜、高模糊、超长文本框与超大原图。显示风险、区域分布、设置与扩展子面板、重模糊明细、长文本与原图统计。可复制 Markdown 报告，内附 JSON 数据 |
 | 配方 | 三套配方、外观选择、精简 JSON 导入导出，导入会替换当前开关、分组与频控规则 |
 
 选择性检查使用宿主的 `/api/extensions/version` 只读接口、宿主请求头与已知 local/global 类型。结果只显示「已最新 / 可更新」。安装更新仍在原生面板操作。宿主原来的「全部检查」不受过滤规则控制。无法确定类型或接口不可用时明确提示转用原生面板，可定位对应原生条目，存在更新按钮时允许用户逐项手动调用，避免猜测私有接口或自动安装。
@@ -74,7 +74,7 @@ https://github.com/Mio-Ame/st-skiff.git
 | Chrono / 时匣 | 独立面板与浮层 | 探测 snapshot / chrono / st-chrono，模糊降级跳过 st-chrono ID 与所有 data-chrono-* 祖先 |
 | TauriTavern ≥2.5 | 原生聊天投影、编辑器与移动端改进 | 防放大显示「宿主已部分修复，按需开启」，聊天唤醒标注原生渲染相关性。不接管虚拟化、CodeMirror、正则/预设/世界书 |
 
-探测安装清单、禁用清单和已知 DOM 特征。安装状态与启用状态分开描述，无法证明启用时注明「已安装，未列为禁用」。宿主存在标识时区分 ST / TT，并尽力读取可用 appVersion、版本字段，分类 <2.4、2.4、≥2.5。当前官方 ABI 未必暴露应用版本，此时显示「未知」，不把 ABI 版本当应用版本。版本徽标与避让仅为建议，用户仍可手动选择。
+探测安装清单、禁用清单和已知 DOM 特征。安装状态与启用状态分开描述，只有安装清单或界面特征提供证据时才列出扩展，禁用状态优先显示。宿主存在标识时区分 ST / TT，并尽力读取可用 appVersion、版本字段，分类 <2.4、2.4、≥2.5。当前官方 ABI 未必暴露应用版本，此时显示「未知」，不把 ABI 版本当应用版本。版本徽标与避让仅为建议，用户仍可手动选择。
 
 官方 API 核对依据为 [宿主契约](https://github.com/Darkatse/TauriTavern/blob/main/docs/FrontendHostContract.md) 和 [Extension Store API](https://github.com/Darkatse/TauriTavern/blob/main/docs/API/Extension.md)。使用 `tryGetJson({namespace,key})` 与 `setJson({namespace,key,value})`，命名空间为 `tauritavern-guard`。这些链接可能随上游版本演进。
 

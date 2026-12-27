@@ -11,23 +11,39 @@ const registry=[
 const normalize=id=>id.toLowerCase().split('/').pop().replace(/\.git$/,'');
 const REGION_MAP=[
     ['#chat','聊天消息区'],
-    ['#right-nav-panel','右侧抽屉栏'],
-    ['#left-nav-panel','左侧抽屉栏'],
     ['#extensions_settings','扩展设置区'],
     ['#extensions_settings2','扩展设置区'],
     ['#top-settings-holder','顶部设置抽屉'],
+    ['#left-nav-panel','左侧设置抽屉'],
+    ['#right-nav-panel','右侧角色抽屉'],
     ['#world_popup','世界书面板'],
     ['#WorldInfo','世界书面板'],
     ['#shadow_popup','系统弹窗层'],
     ['#dialogue_popup','对话弹窗层'],
-    ['#form_sheld','输入与底部栏'],
+    ['#form_sheld','底部输入栏'],
+];
+
+const TEXTAREA_MAP=[
+    ['#description_textarea','角色描述框'],
+    ['#firstmessage_textarea','角色开场白框'],
+    ['#personality_textarea','角色性格框'],
+    ['#scenario_textarea','场景设定框'],
+    ['#mes_example_textarea','对话示例框'],
+    ['#creator_notes_textarea','作者备注框'],
+    ['#system_prompt','主系统提示词'],
+    ['#jailbreak_prompt','越狱/后置提示词'],
+    ['#custom_css','自定义主题 CSS'],
+    ['.alternate_greeting_text','其他开场白编辑框'],
+    ['.alternate_greetings_list','其他开场白编辑区'],
+    ['#world_info_content','世界书条目正文'],
 ];
 
 const knownTags=new Set(['div','section','article','aside','main','dialog','textarea','img',
     'button','input','span','label','form','ul','li','p','body','html','canvas','svg']);
 const knownClasses=new Set(['drawer','overlay','popup','alternate_greetings_list','world_entry_edit']);
-const knownSelectors=new Set(REGION_MAP.map(([selector])=>selector));
-const knownLabels=new Set(REGION_MAP.map(([,label])=>label));
+const knownSelectors=new Set([...REGION_MAP,...TEXTAREA_MAP].map(([selector])=>selector));
+const knownLabels=new Set([...REGION_MAP,...TEXTAREA_MAP].map(([,label])=>label));
+const labelPrefixes=new Set([...knownLabels,'页面浮层/顶层','扩展面板','设置抽屉']);
 
 function safeTarget(value) {
     if(typeof value!=='string') return '元素';
@@ -45,6 +61,24 @@ function safeTag(el) {
     if(!knownTags.has(tag)) return '元素';
     const classes=Array.from(el.classList||[]).filter(c=>knownClasses.has(c)).slice(0,2);
     return [tag,...classes].join('.');
+}
+
+function describeElement(el) {
+    const region=REGION_MAP.find(([selector])=>el?.closest?.(selector))?.[1] || '页面浮层/顶层';
+    const target=safeTag(el);
+    return {target,label:`${region} › ${target}`};
+}
+
+function describeTextarea(el) {
+    const known=TEXTAREA_MAP.find(([selector])=>el.matches(selector)||el.closest(selector));
+    return known ? {target:known[0],label:known[1]} : describeElement(el);
+}
+
+function safeLabel(value,target) {
+    const safe=safeTarget(target);
+    if(knownLabels.has(value)) return value;
+    const prefix=typeof value==='string'?value.split(' › ',1)[0]:'';
+    return labelPrefixes.has(prefix)?`${prefix} › ${safe}`:safe;
 }
 
 export function detect(win,ids=[],disabled=[],doc=win.document) {
@@ -65,9 +99,10 @@ export function detect(win,ids=[],disabled=[],doc=win.document) {
     for(const [id,name,selector,keys] of registry) {
         const match=s=>normalize(s)===id;
         const dom=!!doc?.querySelector(selector);
+        const installed=ids.some(match);
         const off=disabled.some(match);
-        if(!ids.some(match)&&!dom&&!off) continue;
-        plugins.push({id,name,status:off?'已禁用':dom?'检测到界面':ids.some(match)?'已安装，未列为禁用':'未知'});
+        if(!installed&&!dom) continue;
+        plugins.push({id,name,status:off?'已禁用':dom?'检测到界面':'已安装'});
         if(!off) for(const key of keys) hint(key,name);
     }
     return {host:isTT?'TT':'ST',version,tier,plugins,hints};
@@ -83,7 +118,7 @@ export function examine(doc=document) {
     const total=all.length;
     let filters=0,heavy=0,largeText=0,images=0,hidden=0,willChange=0,animated=0;
     const filterMap=new Map();
-    const heavyItems=[];
+    const heavyMap=new Map();
     const largeTextItems=[];
     const imageItems=[];
 
@@ -96,28 +131,39 @@ export function examine(doc=document) {
         if(filter && filter!=='none') {
             filters++;
             const px=radius(filter);
-            const key=safeTag(el);
-            const prev=filterMap.get(key)||{target:key,count:0,maxBlur:0};
+            const info=describeElement(el);
+            const prev=filterMap.get(info.label)||{label:info.label,target:info.target,count:0,maxBlur:0};
             prev.count++;
             if(px>prev.maxBlur) prev.maxBlur=px;
-            filterMap.set(key,prev);
+            filterMap.set(info.label,prev);
             if(px>12) {
                 heavy++;
-                if(heavyItems.length<12) heavyItems.push({target:key,blurPx:Math.round(px*10)/10,visible:style.display!=='none'&&style.visibility!=='hidden'});
+                const visible=style.display!=='none'&&style.visibility!=='hidden';
+                const hKey=`${info.label}|${visible?1:0}`;
+                const hPrev=heavyMap.get(hKey)||{label:info.label,target:info.target,blurPx:px,visible,count:0};
+                hPrev.count++;
+                hPrev.blurPx=Math.max(hPrev.blurPx,Math.round(px*10)/10);
+                heavyMap.set(hKey,hPrev);
             }
         }
         if(el.tagName==='TEXTAREA' && el.textLength>12000) {
             largeText++;
-            if(largeTextItems.length<10) largeTextItems.push({target:safeTag(el),parent:safeTag(el.parentElement),chars:el.textLength});
+            if(largeTextItems.length<10) {
+                const tInfo=describeTextarea(el);
+                largeTextItems.push({label:tInfo.label,target:tInfo.target,chars:el.textLength});
+            }
         }
         if(el.tagName==='IMG' && el.naturalWidth*el.naturalHeight>4000000 &&
             el.clientWidth && el.naturalWidth>el.clientWidth*2) {
             images++;
-            if(imageItems.length<10) imageItems.push({
-                target:safeTag(el),
-                natural:`${el.naturalWidth}x${el.naturalHeight}`,
-                displayWidth:Math.round(el.clientWidth),
-            });
+            if(imageItems.length<10) {
+                const iInfo=describeElement(el);
+                imageItems.push({
+                    label:iInfo.label,target:iInfo.target,
+                    natural:`${el.naturalWidth}x${el.naturalHeight}`,
+                    displayWidth:Math.round(el.clientWidth),
+                });
+            }
         }
     }
 
@@ -130,19 +176,31 @@ export function examine(doc=document) {
         prev.nodes+=count;
         regionMap.set(label,prev);
     }
-    if(doc.body) {
-        for(const child of doc.body.children) {
-            if(child.id==='tauritavern-guard') continue;
-            const t=safeTag(child);
-            const count=child.querySelectorAll('*').length+1;
-            if(count<Math.max(40,total*0.03)) continue;
-            const known=REGION_MAP.some(([sel])=>sel===t);
-            if(!known&&!regionMap.has(t)) regionMap.set(t,{label:t,target:t,nodes:count});
-        }
-    }
     const regions=[...regionMap.values()]
         .map(r=>({...r,pct:total?Math.min(100,Math.round(r.nodes/total*1000)/10):0}))
         .sort((a,b)=>b.nodes-a.nodes)
+        .slice(0,7);
+
+    // Sub-container breakdown for heavy extension / settings drawers
+    const subPanels=[];
+    for(const parentSel of ['#extensions_settings','#extensions_settings2','#top-settings-holder']) {
+        const hostNode=doc.querySelector(parentSel);
+        if(!hostNode) continue;
+        for(const child of hostNode.children) {
+            if(child.id==='tauritavern-guard') continue;
+            const count=child.querySelectorAll('*').length+1;
+            if(count<120) continue;
+            const t=safeTag(child);
+            subPanels.push({
+                label:`${parentSel.includes('extension')?'扩展面板':'设置抽屉'} › ${t}`,
+                target:t,nodes:count,pct:total?Math.round(count/total*1000)/10:0,
+            });
+        }
+    }
+    const topPanels=subPanels.sort((a,b)=>b.nodes-a.nodes).slice(0,6);
+
+    const heavyItems=[...heavyMap.values()]
+        .sort((a,b)=>Number(b.visible)-Number(a.visible)||b.blurPx-a.blurPx||b.count-a.count)
         .slice(0,8);
 
     const filterHotspots=[...filterMap.values()]
@@ -161,6 +219,7 @@ export function examine(doc=document) {
             willChange,
             animated,
             regions,
+            topPanels,
             filterHotspots,
             heavyItems,
             largeTextItems,
@@ -180,14 +239,17 @@ function reportStats(stats) {
     if(d) record.detail={
         scanMs:number(d.scanMs),hiddenNodes:number(d.hiddenNodes),willChange:number(d.willChange),animated:number(d.animated),
         regions:list(d.regions,8,r=>({
-            label:knownLabels.has(r.label)?r.label:safeTarget(r.target),target:safeTarget(r.target),
+            label:safeLabel(r.label,r.target),target:safeTarget(r.target),
             nodes:number(r.nodes),pct:Math.min(100,number(r.pct)),
         })),
-        heavyItems:list(d.heavyItems,12,h=>({target:safeTarget(h.target),blurPx:number(h.blurPx),visible:h.visible===true})),
-        filterHotspots:list(d.filterHotspots,8,f=>({target:safeTarget(f.target),count:number(f.count),maxBlur:number(f.maxBlur)})),
-        largeTextItems:list(d.largeTextItems,10,t=>({target:safeTarget(t.target),parent:safeTarget(t.parent),chars:number(t.chars)})),
+        topPanels:list(d.topPanels,6,p=>({label:safeLabel(p.label,p.target),target:safeTarget(p.target),
+            nodes:number(p.nodes),pct:Math.min(100,number(p.pct))})),
+        heavyItems:list(d.heavyItems,8,h=>({label:safeLabel(h.label,h.target),target:safeTarget(h.target),
+            blurPx:number(h.blurPx),visible:h.visible===true,count:number(h.count)})),
+        filterHotspots:list(d.filterHotspots,8,f=>({label:safeLabel(f.label,f.target),target:safeTarget(f.target),count:number(f.count),maxBlur:number(f.maxBlur)})),
+        largeTextItems:list(d.largeTextItems,10,t=>({label:safeLabel(t.label,t.target),target:safeTarget(t.target),chars:number(t.chars)})),
         imageItems:list(d.imageItems,10,img=>({
-            target:safeTarget(img.target),natural:/^\d{1,8}x\d{1,8}$/.test(img.natural)?img.natural:'未知',
+            label:safeLabel(img.label,img.target),target:safeTarget(img.target),natural:/^\d{1,8}x\d{1,8}$/.test(img.natural)?img.natural:'未知',
             displayWidth:number(img.displayWidth),
         })),
     };
@@ -211,33 +273,37 @@ export function formatReport({version='0.1.0',environment,stats,previous=[],even
     };
     const lines=['# 轻舟脱敏性能诊断报告',''];
     const envVer=environment?.version&&environment.version!=='未知'?' '+environment.version:'';
-    lines.push(`- 宿主环境：${environment?.host||'未知'}${envVer}（插件 v${version}）`);
+    lines.push(`- 宿主环境：${environment?.host||'未知'}${envVer}（轻舟 v${version}）`);
     if(stats) {
         const riskText=stats.score?.includes('高')?'高风险':stats.score?.includes('中')?'中风险':'低风险';
         lines.push(`- 综合评估：${riskText}`);
-        lines.push(`- 核心指标：DOM 节点 ${stats.nodes}｜背景滤镜 ${stats.filters}｜重模糊(>12px) ${stats.heavy}｜超长文本框 ${stats.largeText}｜超大原图 ${stats.images}`);
+        lines.push(`- 核心指标：页面元素 ${stats.nodes}｜毛玻璃滤镜 ${stats.filters}｜重度模糊(>12px) ${stats.heavy}｜超长编辑框 ${stats.largeText}｜超大原图 ${stats.images}`);
         const d=stats.detail;
         if(d) {
-            lines.push(`- 渲染与延迟概况：本次扫描耗时 ${d.scanMs}ms｜隐藏节点 ${d.hiddenNodes}｜活跃动画 ${d.animated}｜will-change 合成层 ${d.willChange}`);
+            lines.push(`- 流畅度概况：本次扫描耗时 ${d.scanMs}ms｜隐藏元素 ${d.hiddenNodes}｜运行中动画 ${d.animated}｜高开销合成层 ${d.willChange}`);
             if(d.regions?.length) {
-                lines.push('','## DOM 节点分布（按区域 Top）');
-                for(const r of d.regions) lines.push(`- ${r.label}（${r.target}）：${r.nodes} 节点（约 ${r.pct}%）`);
+                lines.push('','## 页面元素分布（按区域 Top，含父子嵌套）');
+                for(const r of d.regions) lines.push(`- ${r.label}（${r.target}）：${r.nodes} 个元素（约 ${r.pct}%）`);
+            }
+            if(d.topPanels?.length) {
+                lines.push('','## 较重的设置/扩展子面板');
+                for(const p of d.topPanels) lines.push(`- ${p.label}：${p.nodes} 个元素（约 ${p.pct}%）`);
             }
             if(d.heavyItems?.length) {
-                lines.push('','## 重模糊项（>12px）');
-                for(const h of d.heavyItems) lines.push(`- ${h.target}：blur(${h.blurPx}px)（${h.visible?'当前可见':'当前隐藏'}）`);
+                lines.push('','## 重度毛玻璃来源（>12px）');
+                for(const h of d.heavyItems) lines.push(`- ${h.label} × ${h.count}：blur(${h.blurPx}px)（${h.visible?'当前可见':'当前隐藏'}）`);
             }
             if(d.filterHotspots?.length) {
-                lines.push('','## 背景滤镜热点');
-                for(const f of d.filterHotspots) lines.push(`- ${f.target} × ${f.count}（最高 blur ${f.maxBlur}px）`);
+                lines.push('','## 毛玻璃滤镜分布');
+                for(const f of d.filterHotspots) lines.push(`- ${f.label} × ${f.count}（最高 ${f.maxBlur}px）`);
             }
             if(d.largeTextItems?.length) {
                 lines.push('','## 超长文本框（>12,000 字）');
-                for(const t of d.largeTextItems) lines.push(`- ${t.parent} > ${t.target}：约 ${t.chars} 字符`);
+                for(const t of d.largeTextItems) lines.push(`- ${t.label}（${t.target}）：约 ${t.chars} 字符`);
             }
             if(d.imageItems?.length) {
                 lines.push('','## 超大原图');
-                for(const img of d.imageItems) lines.push(`- ${img.target}：原图 ${img.natural}，显示宽度 ${img.displayWidth}px`);
+                for(const img of d.imageItems) lines.push(`- ${img.label}：原图 ${img.natural}，显示宽度 ${img.displayWidth}px`);
             }
         }
     } else {
@@ -246,14 +312,14 @@ export function formatReport({version='0.1.0',environment,stats,previous=[],even
     const longTasks=events.filter(e=>e.type==='long');
     const spikes=events.filter(e=>e.type==='growth');
     if(longTasks.length||spikes.length||previous.length) {
-        lines.push('','## 黑匣子记录摘要');
+        lines.push('','## 异常与卡顿记录');
         if(longTasks.length) {
             const maxLong=Math.max(...longTasks.map(e=>e.value||0));
-            lines.push(`- 主线程长任务（>100ms）：${longTasks.length} 次，最长 ${maxLong}ms`);
+            lines.push(`- 主线程卡顿（>100ms）：${longTasks.length} 次，最长 ${maxLong}ms`);
         }
         if(spikes.length) {
             const maxSpike=Math.max(...spikes.map(e=>e.value||0));
-            lines.push(`- DOM 突增事件（≥500 节点）：${spikes.length} 次，单批最高 +${maxSpike}`);
+            lines.push(`- 页面元素突增（≥500）：${spikes.length} 次，单批最高 +${maxSpike}`);
         }
         if(previous.length) lines.push(`- 上次疑似异常中断前事件：${previous.map(e=>e.type+(e.value?'('+e.value+')':'')).join(' → ')}`);
     }

@@ -605,44 +605,54 @@ function renderHealthDetails(parent,stats,s) {
 
     if(d.regions?.length) {
         const sec=tag(body,'div','','skiff-detail-sec');
-        tag(sec,'div','DOM 节点占用分布','skiff-detail-heading');
+        tag(sec,'div','页面元素主要集中在哪里','skiff-detail-heading');
         for(const r of d.regions) {
             const item=tag(sec,'div','','skiff-bar-item');
             const head=tag(item,'div','','skiff-bar-head');
-            tag(head,'span',r.label===r.target?r.label:`${r.label} (${r.target})`,'skiff-bar-name');
-            tag(head,'span',`${r.nodes} · ${r.pct}%`,'skiff-bar-num');
+            tag(head,'span',r.label,'skiff-bar-name');
+            tag(head,'span',`${r.nodes} 项 · ${r.pct}%`,'skiff-bar-num');
             const track=tag(item,'div','','skiff-bar-track');
             const fill=tag(track,'div','','skiff-bar-fill');
             fill.style.width=Math.max(4,Math.min(100,r.pct))+'%';
         }
     }
 
+    if(d.topPanels?.length) {
+        const sec=tag(body,'div','','skiff-detail-sec');
+        tag(sec,'div','较重的扩展与设置子面板','skiff-detail-heading');
+        for(const tp of d.topPanels) {
+            const kv=tag(sec,'div','','skiff-kv-row');
+            tag(kv,'span',tp.label,'skiff-bar-name');
+            tag(kv,'span',`${tp.nodes} 项 (${tp.pct}%)`,'skiff-bar-num');
+        }
+    }
+
     if(d.heavyItems?.length||d.filterHotspots?.length) {
         const sec=tag(body,'div','','skiff-detail-sec');
-        tag(sec,'div','背景滤镜与重模糊来源','skiff-detail-heading');
+        tag(sec,'div','重度毛玻璃来源（模糊越强越耗显卡）','skiff-detail-heading');
         for(const h of d.heavyItems||[]) {
             const kv=tag(sec,'div','','skiff-kv-row');
-            tag(kv,'span',h.target,'skiff-code');
-            tag(kv,'span',`blur ${h.blurPx}px · ${h.visible?'可见':'隐藏'}`,'skiff-pill danger');
+            tag(kv,'span',h.count>1?`${h.label} × ${h.count}`:h.label,'skiff-bar-name');
+            tag(kv,'span',`${h.blurPx}px · ${h.visible?'可见':'隐藏'}`,'skiff-pill danger');
         }
-        for(const f of (d.filterHotspots||[]).slice(0,5)) {
+        for(const f of (d.filterHotspots||[]).slice(0,4)) {
             const kv=tag(sec,'div','','skiff-kv-row');
-            tag(kv,'span',f.target,'skiff-code');
+            tag(kv,'span',f.label,'skiff-bar-name');
             tag(kv,'span',`×${f.count} · 最高 ${f.maxBlur}px`,'skiff-bar-num');
         }
     }
 
     if(d.largeTextItems?.length||d.imageItems?.length) {
         const sec=tag(body,'div','','skiff-detail-sec');
-        tag(sec,'div','超长文本与超清原图','skiff-detail-heading');
+        tag(sec,'div','超长编辑框与超清原图','skiff-detail-heading');
         for(const t of d.largeTextItems||[]) {
             const kv=tag(sec,'div','','skiff-kv-row');
-            tag(kv,'span',`${t.parent} > ${t.target}`,'skiff-code');
-            tag(kv,'span',`${t.chars} 字`,'skiff-pill warn');
+            tag(kv,'span',t.label,'skiff-bar-name');
+            tag(kv,'span',`约 ${t.chars} 字`,'skiff-pill warn');
         }
         for(const img of d.imageItems||[]) {
             const kv=tag(sec,'div','','skiff-kv-row');
-            tag(kv,'span',img.target,'skiff-code');
+            tag(kv,'span',img.label,'skiff-bar-name');
             tag(kv,'span',`${img.natural} → ${img.displayWidth}px`,'skiff-pill warn');
         }
     }
@@ -651,17 +661,24 @@ function renderHealthDetails(parent,stats,s) {
     const longTasks=evs.filter(e=>e.type==='long');
     const spikes=evs.filter(e=>e.type==='growth');
     const latSec=tag(body,'div','','skiff-detail-sec');
-    tag(latSec,'div','延迟与合成层开销','skiff-detail-heading');
+    tag(latSec,'div','流畅度与渲染开销','skiff-detail-heading');
     const rows=[
-        ['活跃 CSS 动画 / will-change 层',`${d.animated} 动画 · ${d.willChange} 合成层`],
-        ['主线程长任务（>100ms）',longTasks.length?`${longTasks.length} 次 · 最长 ${Math.max(...longTasks.map(e=>e.value||0))}ms`:(s.p.box?'本次暂无':'开启黑匣子后记录')],
-        ['DOM 突增峰值（≥500 节点）',spikes.length?`${spikes.length} 次 · 最高 +${Math.max(...spikes.map(e=>e.value||0))}`:(s.p.spikes?'本次暂无':'开启突增监控后记录')],
+        ['运行中动画 / 高开销图层',`${d.animated} 动画 · ${d.willChange} 图层`],
+        ['主线程卡顿（>100ms）',longTasks.length?`${longTasks.length} 次 · 最长 ${Math.max(...longTasks.map(e=>e.value||0))}ms`:(s.p.box?'本次暂无':'开启黑匣子后记录')],
+        ['页面元素突增（≥500）',spikes.length?`${spikes.length} 次 · 最高 +${Math.max(...spikes.map(e=>e.value||0))}`:(s.p.spikes?'本次暂无':'开启突增监控后记录')],
     ];
     for(const [k,v] of rows) {
         const kv=tag(latSec,'div','','skiff-kv-row');
         tag(kv,'span',k,'skiff-bar-name');
         tag(kv,'span',v,'skiff-bar-num');
     }
+
+    const foot=tag(body,'div','','skiff-quick-bar');
+    foot.style.marginTop='4px';
+    foot.style.paddingTop='8px';
+    const inlineCopy=button(foot,'复制完整诊断报告',s.copy,'sm');
+    inlineCopy.prepend(icon('copy',13));
+    tag(foot,'span','已脱敏，可直接发给 AI 辅助排查','skiff-card-sub');
 }
 
 function quickToggle(parent,labelText,active,onToggle) {
@@ -678,7 +695,7 @@ function health(main,s) {
         const body=tag(alert,'div','','skiff-banner-body');
         tag(body,'div','检测到上次会话异常中断','skiff-row-title');
         tag(body,'div','最后 15 秒记录 · '+s.crash.map(e=>e.type+(e.value?' '+e.value:'')).join(' / '),'skiff-row-desc');
-        button(alert,'复制 AI 报告',s.copy,'sm');
+        button(alert,'复制诊断报告',s.copy,'sm');
     }
 
     const c=tag(main,'article','','skiff-card');
@@ -692,12 +709,12 @@ function health(main,s) {
         badge.append(icon(risk.ico,13));
         tag(badge,'span',risk.label);
     }
-    tag(left,'p',s.stats?'已定位节点占用与滤镜来源，可展开明细或复制发给 AI 诊断。':'按需扫描当前页面节点占用、重模糊与渲染开销，不驻留后台。','skiff-card-sub');
+    tag(left,'p',s.stats?'体检已完成，可展开下方明细查看具体占用，或复制脱敏报告发给 AI 辅助排查。':'按需扫描当前页面节点占用、重模糊与渲染开销，不驻留后台。','skiff-card-sub');
 
     const actions=tag(hero,'div','','skiff-hero-actions');
     const scanBtn=button(actions,'开始体检',s.scan,'primary');
     scanBtn.prepend(icon('scan',14));
-    const copyBtn=button(actions,'复制 AI 报告',s.copy);
+    const copyBtn=button(actions,'复制诊断报告',s.copy);
     copyBtn.prepend(icon('copy',14));
 
     if(s.stats) {
@@ -705,7 +722,7 @@ function health(main,s) {
         const grid=tag(c,'div','','skiff-metrics');
         const metrics=[
             ['DOM 节点',String(a.nodes),a.detail?.regions?.[0]?`最高 ${a.detail.regions[0].label} ${a.detail.regions[0].pct}%`:''],
-            ['背景滤镜',String(a.filters),a.detail?.filterHotspots?.[0]?`最多 ${a.detail.filterHotspots[0].target}`:''],
+            ['背景滤镜',String(a.filters),a.detail?.filterHotspots?.[0]?`最多 ${a.detail.filterHotspots[0].label}`:''],
             ['重模糊项',String(a.heavy),a.heavy?'超过 12px 高斯模糊':''],
             ['超长文本与大图',String(a.largeText+a.images),(a.largeText||a.images)?`文本 ${a.largeText} · 大图 ${a.images}`:''],
         ];
