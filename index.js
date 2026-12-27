@@ -1,11 +1,12 @@
 import {clean,storage} from './src/settings.js';
-import {detect,examine} from './src/diagnostics.js';
+import {detect,examine,formatReport} from './src/diagnostics.js';
 import {track,previous,ring} from './src/blackbox.js';
 import {lifetime} from './src/lifetime.js';
 import {optimize} from './src/optimizers.js';
 import {catalog,checkVersions,enhance,targets} from './src/ext-manager.js';
 import {guard,sanitizeLedger} from './src/update-notice-guard.js';
 import {panel} from './src/panel.js';
+import {installMobileEditor} from './src/mobile-editor.js';
 
 const SVG_NS='http://www.w3.org/2000/svg';
 let session, persistSafety, activeModal;
@@ -86,8 +87,10 @@ export async function enable(win=window,explicit=true) {
     const s={
         p:clean(prefs?.schema===1?prefs:{}),page:'体检',query:'',crash:previous(events),
         results:new Map(),ledger:sanitizeLedger(ledger),message:'',isOpen:false,
+        batchMode:false,selected:new Set(),addingGroup:false,detailOpen:false,
         stop:disable,
         view:()=>s.p.groupsOn?s.p:{...s.p,groups:[]},
+        events:()=>readLog(),
         open() {
             if(life.closed) return;
             s.isOpen=true;
@@ -128,12 +131,12 @@ export async function enable(win=window,explicit=true) {
             s.draw();
         },
         async copy() {
-            const json=JSON.stringify({version:'0.1.0',environment:s.env,stats:s.stats,previous:s.crash,events:readLog()});
+            const report=formatReport({version:'0.1.0',environment:s.env,stats:s.stats,previous:s.crash,events:readLog()});
             try {
-                await navigator.clipboard.writeText(json);
-                s.tell('已复制脱敏诊断');
+                await navigator.clipboard.writeText(report);
+                s.tell('已复制 AI 诊断报告');
             } catch {
-                if(!life.closed) win.prompt('请手动复制脱敏诊断',json);
+                if(!life.closed) win.prompt('请手动复制脱敏诊断报告',report);
             }
         },
         set(k,v) {s.p[k]=v;s.save();},
@@ -200,6 +203,7 @@ export async function enable(win=window,explicit=true) {
             }
         }
         controls.add(optimize(p));
+        if(p.mobileEditor) installMobileEditor(controls,p,win);
         if(p.groupsOn||p.checks) {
             controls.add(()=>popups.clear());
             enhance(controls,el=>{

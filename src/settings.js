@@ -1,5 +1,5 @@
 export const flags = ['groupsOn','checks','notices','iosTileWake','altGreetingsGuard',
-    'preventZoom','reduceMotion','box','spikes'];
+    'preventZoom','reduceMotion','box','spikes','mobileEditor'];
 export const strategies = ['normal','first','skip'];
 export const policies = ['normal','3','7','30','inbox','mute'];
 export const defaults = ['优先更新','日常常用','美化与主题','暂不更新'];
@@ -25,6 +25,9 @@ function unique(items,key,limit) {
         return true;
     });
 }
+function selector(value) {
+    return typeof value === 'string' ? value.trim().slice(0,500) : '';
+}
 export function clean(v={}) {
     if (!record(v)) throw Error('配方格式错误');
     const groups = unique(v.groups ?? defaults.map(name=>({name})), 'name',64)
@@ -33,6 +36,9 @@ export function clean(v={}) {
         schema:1, mode:pick(['auto','light','dark'],v.mode),
         color:typeof v.color==='string' && /^#[a-f\d]{6}$/i.test(v.color) ? v.color : '#4e6882',
         ...Object.fromEntries(flags.map(k=>[k,v[k]===true])),
+        editorMode:pick(['fold','focus'],v.editorMode),
+        editorAllow:selector(v.editorAllow),
+        editorDeny:selector(v.editorDeny),
         blurGuard:pick(['off','cap','disable'],v.blurGuard),
         groups,
         entries:unique(v.entries,'id',1024).map(e=>({id:label(e.id),

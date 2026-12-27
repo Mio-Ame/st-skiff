@@ -1,0 +1,114 @@
+/* Loaded only while the mobile editor option is active. */
+[data-skiff-editor-lock] {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+    overflow-anchor: none !important;
+}
+[data-skiff-editor-fit] {
+    position: fixed !important;
+    top: var(--skiff-editor-top) !important;
+    bottom: auto !important;
+    left: var(--skiff-editor-left) !important;
+    right: auto !important;
+    width: var(--skiff-editor-width) !important;
+    margin: 0 !important;
+    height: var(--skiff-editor-height) !important;
+    max-height: var(--skiff-editor-height) !important;
+    min-height: 0 !important;
+    translate: none !important;
+    transform: none !important;
+    box-sizing: border-box !important;
+}
+[data-skiff-editor-meta] {
+    display: none !important;
+}
+textarea[data-skiff-editor-field], .skiff-editor-proxy {
+    box-sizing: border-box !important;
+    min-height: 0 !important;
+    font-size: var(--skiff-editor-font-size, 16px) !important;
+    overscroll-behavior: contain !important;
+    overflow: auto !important;
+    overflow-anchor: none !important;
+    resize: none !important;
+    scroll-behavior: auto !important;
+}
+textarea[data-skiff-editor-field="fit"] {
+    height: var(--skiff-editor-text-height) !important;
+    max-height: var(--skiff-editor-text-height) !important;
+}
+.skiff-editor-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 3px 0;
+    flex: 0 0 auto;
+    align-items: center;
+    color: inherit;
+    font-size: 12px;
+}
+.skiff-editor-button {
+    box-sizing: border-box;
+    appearance: none;
+    min-height: 36px;
+    min-width: 32px;
+    padding: 4px 6px;
+    border: 1px solid currentColor;
+    border-radius: 7px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    touch-action: manipulation;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+.skiff-editor-button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+.skiff-editor-status:not(:empty) {
+    flex-basis: 100%;
+}
+.skiff-editor-overlay {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--skiff-editor-overlay-top);
+    height: var(--skiff-editor-overlay-height);
+    z-index: 2147483000;
+    background: Canvas;
+    color: CanvasText;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 4px max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
+}
+.skiff-editor-proxy {
+    flex: 1 1 0;
+    width: 100%;
+    margin: 0;
+    padding: 8px;
+    font-family: inherit;
+    line-height: 1.45;
+    color: inherit;
+    background: inherit;
+}
+.skiff-editor-mirror {
+    all: initial;
+    position: fixed !important;
+    inset: 0 auto auto -100000px !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    display: block !important;
+}
+
+.skiff-editor-copy-buffer {
+    position: fixed !important;
+    inset: 0 auto auto -10000px !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    font-size: 16px !important;
+}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {derive,contrast,palettes} from '../src/theme.js';
 import {clean,serialize,parseRecipe,recipe,storage} from '../src/settings.js';
 import {ring,previous,track} from '../src/blackbox.js';
-import {detect,radius} from '../src/diagnostics.js';
+import {detect,radius,formatReport} from '../src/diagnostics.js';
 import {assign,targets,organize,checkVersions} from '../src/ext-manager.js';
 import {decide,identify,sanitizeLedger} from '../src/update-notice-guard.js';
 import {lifetime} from '../src/lifetime.js';
@@ -103,6 +103,32 @@ test('宿主分代与同类优化插件避让，禁用状态优先且不包含�
     assert.ok(!env.hints.blurGuard.includes('砚台'));
     assert.ok(!env.plugins.some(p=>['wbo','snapshot'].includes(p.id)));
     assert.equal(radius('saturate(2) blur(22px)'),22);
+});
+test('AI 脱敏诊断报告包含区域分布、重模糊与长任务且无敏感内容',()=>{
+    const report=formatReport({
+        version:'0.1.0',
+        environment:{host:'TT',version:'2.4.0',tier:'2.4',plugins:[],hints:{}},
+        stats:{
+            nodes:12578,filters:94,heavy:1,largeText:1,images:0,score:'🔴 高',
+            detail:{
+                scanMs:18,hiddenNodes:2400,willChange:6,animated:3,
+                regions:[{label:'聊天消息区',target:'#chat',nodes:6400,pct:50.9}],
+                filterHotspots:[{target:'div.drawer',count:42,maxBlur:10}],
+                heavyItems:[{target:'div.overlay.sk-private',blurPx:25,visible:true}],
+                largeTextItems:[{target:'textarea',parent:'div.alternate_greetings_list',chars:24000}],
+                imageItems:[],
+            },
+        },
+        events:[{type:'long',at:100,value:240},{type:'growth',at:200,value:620,url:'https://secret.example'}],
+    });
+    assert.ok(report.includes('DOM 节点分布'));
+    assert.ok(report.includes('聊天消息区（#chat）：6400 节点'));
+    assert.ok(report.includes('div.overlay：blur(25px)'));
+    assert.ok(report.includes('主线程长任务（>100ms）：1 次，最长 240ms'));
+    assert.ok(report.includes('单批最高 +620'));
+    assert.ok(!report.includes('sk-private'));
+    assert.ok(!report.includes('secret.example'));
+    assert.ok(report.includes('```json'));
 });
 test('日志只接受固定字段，环形上限与疑似闪退',()=>{
     const secret='聊天内容 sk-secret 人设 世界书 https://key';

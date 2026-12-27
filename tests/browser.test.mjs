@@ -5,7 +5,7 @@ import {spawn,execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
-const html=`<!doctype html><meta charset="utf-8">
+const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <div id="extensionsMenu"></div>
 <div id="extensions_settings" style="width:min(100%,860px)"></div>
 <div class="extension_block" data-name="/Demo"></div>
@@ -53,6 +53,7 @@ try {
  await tick();
  const panel=()=>document.querySelector('#tauritavern-guard')?.shadowRoot;
  check(panel(),'modal boot');
+ const initialHeight=Math.round(panel().querySelector('.skiff-modal').getBoundingClientRect().height);
  check(panel().querySelector('.skiff-modal').scrollWidth<=panel().querySelector('.skiff-modal').clientWidth+1,'narrow overflow');
  check(!forbidden.test(panel().textContent),'forbidden text initial');
  window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
@@ -72,6 +73,7 @@ try {
    if(panel()) {
      const m=panel().querySelector('.skiff-modal');
      check(m.scrollWidth<=m.clientWidth+1,'overflow '+text);
+     check(Math.abs(Math.round(m.getBoundingClientRect().height)-initialHeight)<=2,'fixed height '+text);
      check(!forbidden.test(panel().textContent),'forbidden text '+text);
    }
  }
@@ -81,8 +83,13 @@ try {
  const fallback=panel().textContent.includes('请打开宿主');
  check(!fallback,'installed catalog');
  check(document.querySelector('[data-skiff-fold]'),'recipe');
+ click('批量分组');
+ click('全选当前');
+ click('优先更新');
+ click('完成');
  click('护航');
  check(panel().querySelector('.badge'),'avoidance');
+ check(panel().textContent.includes('防白屏重绘'),'friendly guard copy');
  for(const el of [...panel().querySelectorAll('input')]) check(el.checked!==undefined,'checkbox');
  click('通知');
  panel().querySelector('input[type=checkbox]').click();
@@ -98,7 +105,8 @@ try {
  container.replaceChildren();
  click('体检');click('开始体检');
  check(panel().querySelectorAll('.skiff-metric').length===4,'health 2x2 metrics');
- check(panel().textContent.includes('重模糊项'),'health');
+ check(panel().querySelector('.skiff-detail'),'expandable health detail');
+ check(panel().textContent.includes('查看体检明细'),'health detail label');
  click('安全模式'); disable();
  await tick();
  check(document.body.innerHTML===original&&!document.head.querySelector('style'),'global residue');
@@ -108,17 +116,108 @@ try {
  check(document.querySelectorAll('#tauritavern-guard-menu-item').length===1,'re-enable');
  disable();
  check(document.body.innerHTML===original,'final cleanup');
+ if(matchMedia('(pointer: coarse), (max-width: 768px)').matches) {
+   const {lifetime}=await import('./scripts/extensions/third-party/st-skiff/src/lifetime.js');
+   const {installMobileEditor}=await import('./scripts/extensions/third-party/st-skiff/src/mobile-editor.js');
+   const {measureCaret}=await import('./scripts/extensions/third-party/st-skiff/src/editor-caret.js');
+   const popup=document.createElement('div');
+   popup.id='completion_prompt_manager_popup';
+   popup.innerHTML='<div><label>名称 <input></label></div><div><div role="toolbar">既有工具</div><textarea rows="8" style="display:block;width:100%;line-height:20px"></textarea></div><button type="button">保存</button>';
+   popup.style.cssText='position:fixed;inset:0 auto auto 0;width:100%;height:100%;box-sizing:border-box';
+   document.body.append(popup);
+   const text=popup.querySelector('textarea');
+   const base=Array.from({length:120},(_,i)=>'行 '+i).join(String.fromCharCode(10));
+   text.value=base;
+   const before=popup.outerHTML;
+   const vv=new EventTarget();
+   Object.assign(vv,{height:340,offsetTop:28});
+   Object.defineProperty(window,'visualViewport',{configurable:true,value:vv});
+   let copied='',inputs=0,changes=0,denyRead=false,denyWrite=false;
+   document.execCommand=command=>{
+     check(command==='copy','fallback command');
+     const buffer=document.querySelector('.skiff-editor-copy-buffer');
+     copied=buffer?.value??'';
+     return !!buffer;
+   };
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+     writeText:async value=>{if(denyWrite) throw Error();copied=value;},
+     readText:async()=>{if(denyRead) throw Error();return 'Pasted';}
+   }});
+   text.addEventListener('input',()=>inputs++);
+   text.addEventListener('change',()=>changes++);
+   const life=lifetime();
+   installMobileEditor(life,{editorMode:'fold'},window);
+   text.focus();
+   text.setSelectionRange(base.indexOf('行 100'),base.indexOf('行 100'));
+   text.click();
+   vv.dispatchEvent(new Event('resize'));
+   await new Promise(resolve=>setTimeout(resolve,175));
+   const toolbar=()=>document.querySelector('.skiff-editor-bar');
+   const press=label=>{
+     const b=[...toolbar().querySelectorAll('button')].find(n=>n.textContent===label);
+     check(b,'editor action '+label);
+     const event=new PointerEvent('pointerdown',{cancelable:true,bubbles:true});
+     b.dispatchEvent(event);
+     check(event.defaultPrevented,'toolbar retains focus');
+     b.click();
+   };
+   const caret=measureCaret(text,text.selectionStart);
+   const ratio=(caret-text.scrollTop)/text.clientHeight;
+   check(text.scrollTop>1500&&ratio>=.40&&ratio<=.45,'caret follows lower row');
+   check(popup.getBoundingClientRect().top===28&&popup.clientHeight===340,'visualViewport fit');
+   check(getComputedStyle(popup.firstElementChild).display==='none','metadata folded');
+   check(popup.querySelector('[role=toolbar]').getClientRects().length&&popup.lastElementChild.getClientRects().length,'host toolbar and save survive');
+   text.setSelectionRange(0,3);
+   document.dispatchEvent(new Event('selectionchange'));
+   press('收起键盘');
+   text.setSelectionRange(5,5);
+   press('复制');
+   await tick();
+   check(copied===base.slice(0,3),'cached range after blur');
+   denyWrite=true;copied='';
+   press('复制'); await tick();
+   check(copied===base.slice(0,3)&&!document.querySelector('.skiff-editor-copy-buffer'),'clipboard fallback after blur');
+   denyWrite=false;
+   press('剪切'); await tick();
+   check(text.value===base.slice(3)&&inputs===1&&changes===1,'cut and host events');
+   press('粘贴'); await tick();
+   check(text.value.startsWith('Pasted'),'paste sync');
+   denyRead=true;
+   press('粘贴'); await tick();
+   check(toolbar().textContent.includes('无法读取剪贴板')&&inputs===2,'paste permission hint');
+   press('全屏编辑'); await new Promise(resolve=>setTimeout(resolve,150));
+   const proxy=document.querySelector('.skiff-editor-proxy');
+   check(proxy?.value===text.value,'focus mode clone');
+   const save=popup.lastElementChild;
+   const saveRect=save.getBoundingClientRect();
+   check(document.elementFromPoint(saveRect.left+2,saveRect.top+2)===save,'native save stays clickable');
+   proxy.value='from focus mode';
+   proxy.dispatchEvent(new Event('input',{bubbles:true}));
+   check(text.value===proxy.value&&inputs===3&&changes===3,'focus writes and dispatches');
+   text.value='from host';
+   text.dispatchEvent(new Event('change',{bubbles:true}));
+   check(proxy.value===text.value,'focus reads host');
+   press('退出全屏');
+   popup.hidden=true;
+   await tick();
+   check(!toolbar()&&!document.querySelector('[data-skiff-editor-lock]'),'popup closes session');
+   popup.hidden=false;
+   life.stop();
+   check(popup.outerHTML===before,'mobile editor restores markup');
+   popup.remove();
+ }
  document.title='PASS';
 } catch(err) {document.title='FAIL '+err.message}
 </script>`;
 const browser=process.env.SKIFF_CHROMIUM||'chromium';
-test('真实 DOM 下魔棒入口、悬浮弹窗、独立开关、白名单、配方、通知与全局幂等清理',async t=>{
+test('真实 DOM 下固定高度弹窗、体检明细、批量分组、独立开关与全局幂等清理',async t=>{
     const script=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
     execFileSync(process.execPath,['--input-type=module','--check'],{input:script});
     const profile=mkdtempSync(join(tmpdir(),'skiff-'));
     const dir=join(profile,'scripts/extensions/third-party/st-skiff');
     cpSync('src',join(dir,'src'),{recursive:true});
     cpSync('index.js',join(dir,'index.js'));
+    cpSync('style.css',join(dir,'style.css'));
     writeFileSync(join(profile,'scripts/extensions.js'),'export const extensionNames=["third-party/Demo","third-party/OnlyRegistry"]; export const extensionTypes={"third-party/Demo":"local"};');
     writeFileSync(join(profile,'test.html'),html);
     const proc=spawn(browser,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking',
@@ -165,6 +264,7 @@ test('真实 DOM 下魔棒入口、悬浮弹窗、独立开关、白名单、配
         const {targetId}=await send('Target.createTarget',{url:'about:blank'});
         const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
         await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},sessionId);
+        if (height===390) await send('Emulation.setTouchEmulationEnabled',{enabled:true},sessionId);
         await send('Page.navigate',{url:'file://'+join(profile,'test.html')},sessionId);
         let title='';
         const until=Date.now()+10000;

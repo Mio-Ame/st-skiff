@@ -14,6 +14,11 @@ const ICONS={
     search:['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z','M20.5 20.5l-4.2-4.2'],
     chevRight:['M9 6l6 6-6 6'],
     chevDown:['M6 9l6 6 6-6'],
+    up:['M12 18V6','M7 11l5-5 5 5'],
+    down:['M12 6v12','M7 13l5 5 5-5'],
+    trash:['M4 7h16','M10 11v6','M14 11v6','M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12','M9 7V4h6v3'],
+    plus:['M12 5v14','M5 12h14'],
+    layers:['M12 3l9 4.5-9 4.5-9-4.5L12 3z','M3 12l9 4.5 9-4.5','M3 16.5L12 21l9-4.5'],
     power:['M12 3v8','M6.8 6.8a7.5 7.5 0 1 0 10.4 0'],
 };
 
@@ -46,6 +51,7 @@ const css=`
     --shell-solid:rgb(var(--base));
     --shell-border:rgba(15,23,42,.10);
     --card-bg:#ffffff;
+    --card-sub-bg:rgba(15,23,42,.03);
     --card-border:rgba(15,23,42,.08);
     --card-hi:inset 0 1px 0 rgba(255,255,255,.85);
     --card-shadow:0 1px 2px rgba(15,23,42,.04),0 6px 18px rgba(15,23,42,.035);
@@ -57,7 +63,7 @@ const css=`
     --btn-bg:rgba(15,23,42,.05);
     --btn-hover:rgba(15,23,42,.09);
     --btn-border:rgba(15,23,42,.09);
-    --input-bg:rgba(15,23,42,.035);
+    --input-bg:rgba(15,23,42,.038);
     --backdrop:rgba(15,23,42,.36);
     --ok-bg:rgba(16,185,129,.12);
     --ok-fg:#047857;
@@ -79,6 +85,7 @@ const css=`
     --shell-solid:rgb(var(--base));
     --shell-border:rgba(255,255,255,.10);
     --card-bg:rgba(255,255,255,.065);
+    --card-sub-bg:rgba(255,255,255,.04);
     --card-border:rgba(255,255,255,.09);
     --card-hi:inset 0 1px 0 rgba(255,255,255,.06);
     --card-shadow:0 4px 16px rgba(0,0,0,.22);
@@ -108,7 +115,7 @@ const css=`
     padding:20px;background:var(--backdrop);
 }
 .skiff-modal{
-    width:min(620px,100%);max-height:min(84vh,760px);
+    width:min(620px,100%);height:min(640px,82vh);max-height:82vh;
     display:flex;flex-direction:column;overflow:hidden;
     border-radius:24px;background:var(--shell-bg);
     border:1px solid var(--shell-border);
@@ -146,7 +153,11 @@ const css=`
     display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;
     transition:background .15s ease,color .15s ease;
 }
+.skiff-icon-btn.mini{
+    width:26px;height:26px;min-height:26px;border-color:transparent;background:transparent;
+}
 .skiff-icon-btn:hover,.skiff-icon-btn:focus-visible{background:var(--btn-hover);color:var(--fg);outline:none}
+.skiff-icon-btn.danger:hover{background:var(--danger-bg);color:var(--danger-fg)}
 .skiff-nav-wrap{padding:0 16px 12px;flex-shrink:0}
 .skiff-nav{
     display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;
@@ -166,13 +177,13 @@ const css=`
 }
 .skiff-tab:focus-visible{outline:2px solid rgb(var(--accent));outline-offset:-2px}
 .skiff-main{
-    flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;
+    flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
     padding:0 16px 14px;display:flex;flex-direction:column;gap:12px;
 }
 .skiff-card{
     background:var(--card-bg);border:1px solid var(--card-border);
     border-radius:18px;box-shadow:var(--card-hi),var(--card-shadow);
-    padding:14px 15px;
+    padding:14px 15px;flex-shrink:0;
 }
 .skiff-card-head{
     display:flex;align-items:center;justify-content:space-between;gap:10px;
@@ -183,10 +194,6 @@ const css=`
     display:inline-flex;align-items:center;gap:6px;
 }
 .skiff-card-sub{font-size:12px;color:var(--fg-muted);margin:2px 0 0;line-height:1.45}
-.skiff-section-label{
-    font-size:11.5px;font-weight:600;color:var(--fg-muted);
-    letter-spacing:.04em;padding:2px 4px 0;margin-bottom:-4px;
-}
 .skiff-list{display:flex;flex-direction:column}
 .skiff-row{
     display:flex;align-items:center;justify-content:space-between;gap:12px;
@@ -195,7 +202,7 @@ const css=`
 .skiff-row:first-child{padding-top:4px}
 .skiff-row:last-child{padding-bottom:2px;border-bottom:0}
 .skiff-row-wrap{flex-wrap:wrap}
-.skiff-row-info{flex:1 1 160px;min-width:0}
+.skiff-row-info{flex:1 1 150px;min-width:0}
 .skiff-row-title{font-size:13.5px;font-weight:550;color:var(--fg);line-height:1.35}
 .skiff-row-desc{font-size:12px;color:var(--fg-muted);margin-top:2px;line-height:1.45}
 .skiff-row-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0}
@@ -214,6 +221,10 @@ const css=`
     background:rgb(var(--accent));color:rgb(var(--on));border-color:transparent;
 }
 .skiff-btn.primary:hover{filter:brightness(1.06)}
+.skiff-btn.soft-active{
+    background:rgba(var(--accent),.14);border-color:rgba(var(--accent),.44);
+    color:rgb(var(--accent));font-weight:600;
+}
 .skiff-btn.sm{min-height:28px;padding:3px 10px;font-size:12px}
 .skiff-btn.danger-ghost{
     background:transparent;border-color:var(--danger-border);color:var(--danger-fg);
@@ -225,19 +236,26 @@ const css=`
     border-radius:11px;padding:6px 10px;min-height:34px;min-width:0;max-width:100%;
     accent-color:rgb(var(--accent));
 }
-.skiff-select{cursor:pointer;padding-right:24px}
+.skiff-select{cursor:pointer}
+.skiff-select.pill{
+    font-size:11.5px;font-weight:500;min-height:26px;padding:2px 8px;
+    border-radius:999px;background:var(--track-bg);border-color:transparent;
+    color:var(--fg-muted);max-width:96px;
+}
+.skiff-select.pill:hover{background:var(--btn-hover);color:var(--fg)}
 .skiff-select:focus-visible,.skiff-input:focus-visible,.skiff-textarea:focus-visible{
     outline:none;border-color:rgb(var(--accent));
     box-shadow:0 0 0 2px rgba(var(--accent),.20);
 }
-.skiff-input.grow{flex:1 1 140px;width:100%}
-.skiff-search-wrap{position:relative;margin-top:10px}
+.skiff-input.grow{flex:1 1 130px;width:100%}
+.skiff-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.skiff-search-wrap{position:relative;flex:1 1 150px;min-width:0}
 .skiff-search-wrap .skiff-ico{
     position:absolute;left:10px;top:50%;transform:translateY(-50%);
     color:var(--fg-faint);pointer-events:none;
 }
-.skiff-search-wrap .skiff-input{width:100%;padding-left:32px}
-.skiff-textarea{width:100%;min-height:92px;resize:vertical;margin-top:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.skiff-search-wrap .skiff-input{width:100%;padding-left:31px;min-height:32px;border-radius:999px}
+.skiff-textarea{width:100%;min-height:88px;resize:vertical;margin-top:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .skiff-switch{
     position:relative;display:inline-flex;align-items:center;cursor:pointer;flex-shrink:0;
 }
@@ -259,7 +277,7 @@ const css=`
 .skiff-switch-input:focus-visible + .skiff-switch-track{outline:2px solid rgb(var(--accent));outline-offset:2px}
 .skiff-pill{
     display:inline-flex;align-items:center;gap:4px;
-    font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;line-height:1.5;
+    font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;line-height:1.5;white-space:nowrap;flex-shrink:0;
 }
 .skiff-pill.ok{background:var(--ok-bg);color:var(--ok-fg)}
 .skiff-pill.warn{background:var(--warn-bg);color:var(--warn-fg)}
@@ -271,7 +289,7 @@ const css=`
     background:var(--warn-bg);color:var(--warn-fg);line-height:1.4;
 }
 .skiff-banner{
-    display:flex;align-items:flex-start;gap:8px;
+    display:flex;align-items:flex-start;gap:8px;flex-shrink:0;
     padding:10px 13px;border-radius:14px;font-size:12.5px;line-height:1.45;
     background:var(--warn-bg);color:var(--warn-fg);
 }
@@ -296,10 +314,81 @@ const css=`
 }
 .skiff-metric-label{font-size:11.5px;color:var(--fg-muted);margin-top:3px}
 .skiff-metric-sub{font-size:11px;color:var(--fg-faint);margin-top:2px}
+.skiff-detail{
+    margin-top:12px;border-radius:14px;background:var(--card-sub-bg);
+    border:1px solid var(--divider);overflow:hidden;
+}
+.skiff-detail-sum{
+    cursor:pointer;list-style:none;padding:9px 12px;
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    font-size:12.5px;font-weight:600;color:var(--fg);user-select:none;
+}
+.skiff-detail-sum::-webkit-details-marker{display:none}
+.skiff-detail-body{
+    padding:2px 12px 12px;border-top:1px solid var(--divider);
+    display:flex;flex-direction:column;gap:10px;
+}
+.skiff-detail-sec{display:flex;flex-direction:column;gap:5px;padding-top:8px}
+.skiff-detail-heading{font-size:11.5px;font-weight:650;color:var(--fg-muted);letter-spacing:.02em}
+.skiff-bar-item{display:flex;flex-direction:column;gap:3px}
+.skiff-bar-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.skiff-bar-name{color:var(--fg);font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skiff-bar-num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--fg-muted);flex-shrink:0}
+.skiff-bar-track{height:5px;border-radius:999px;background:var(--track-bg);overflow:hidden}
+.skiff-bar-fill{height:100%;border-radius:999px;background:rgba(var(--accent),.65)}
+.skiff-kv-row{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    font-size:12px;padding:4px 0;border-bottom:1px dashed var(--divider);
+}
+.skiff-kv-row:last-child{border-bottom:0}
+.skiff-code{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;
+    color:var(--fg);word-break:break-all;
+}
 .skiff-quick-bar{
     display:flex;align-items:center;gap:8px;flex-wrap:wrap;
     margin-top:12px;padding-top:11px;border-top:1px solid var(--divider);
 }
+.skiff-group-card{
+    margin-top:10px;border-radius:14px;background:var(--card-sub-bg);
+    border:1px solid var(--divider);overflow:hidden;
+}
+.skiff-group-head{
+    display:flex;align-items:center;justify-content:space-between;gap:6px;
+    padding:8px 10px;background:var(--track-bg);
+}
+.skiff-group-head .skiff-row-actions{gap:3px;flex-wrap:nowrap}
+.skiff-group-toggle{
+    appearance:none;border:0;background:transparent;color:var(--fg);
+    font:inherit;font-size:13px;font-weight:650;padding:2px 0;
+    display:inline-flex;align-items:center;gap:5px;cursor:pointer;min-width:0;white-space:nowrap;
+}
+.skiff-group-items{padding:0 10px}
+.skiff-ext-row{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding:8px 0;border-bottom:1px solid var(--divider);
+}
+.skiff-ext-row:last-child{border-bottom:0}
+.skiff-ext-row.is-selectable{cursor:pointer;padding-left:2px;padding-right:2px}
+.skiff-ext-row.is-selected{background:rgba(var(--accent),.08);margin:0 -10px;padding-left:12px;padding-right:12px}
+.skiff-check-circle{
+    width:18px;height:18px;border-radius:999px;flex-shrink:0;
+    border:1.5px solid var(--switch-off);display:inline-flex;align-items:center;justify-content:center;
+    color:transparent;transition:background .14s ease,border-color .14s ease;
+}
+.skiff-check-circle.is-on{background:rgb(var(--accent));border-color:rgb(var(--accent));color:rgb(var(--on))}
+.skiff-batch-bar{
+    margin-top:10px;padding:10px 12px;border-radius:14px;
+    background:rgba(var(--accent),.09);border:1px solid rgba(var(--accent),.24);
+    display:flex;flex-direction:column;gap:8px;
+}
+.skiff-batch-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.skiff-batch-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.skiff-chip{
+    appearance:none;border:1px solid var(--btn-border);background:var(--card-bg);color:var(--fg);
+    font:inherit;font-size:12px;font-weight:550;padding:4px 10px;border-radius:999px;cursor:pointer;
+}
+.skiff-chip:hover{border-color:rgb(var(--accent));color:rgb(var(--accent))}
 .skiff-seg-inline{
     display:inline-grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;
     padding:3px;border-radius:11px;background:var(--track-bg);
@@ -321,15 +410,6 @@ const css=`
 .skiff-color-input{
     width:34px;height:30px;padding:2px;border-radius:999px;
     border:1px solid var(--btn-border);background:var(--btn-bg);cursor:pointer;
-}
-.skiff-group-bar{
-    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
-    padding:8px 0 6px;margin-top:6px;border-bottom:1px solid var(--divider);
-}
-.skiff-group-toggle{
-    appearance:none;border:0;background:transparent;color:var(--fg);
-    font:inherit;font-size:13px;font-weight:650;padding:2px 0;
-    display:inline-flex;align-items:center;gap:5px;cursor:pointer;
 }
 .skiff-empty{font-size:12.5px;color:var(--fg-muted);padding:10px 2px;text-align:center}
 .skiff-footer{
@@ -369,12 +449,15 @@ const css=`
 }
 @media (pointer:coarse){
     .skiff-select,.skiff-input,.skiff-textarea{font-size:16px}
-    .skiff-btn{min-height:38px}
-    .skiff-icon-btn{width:36px;height:36px;min-height:36px}
+    .skiff-select.pill{font-size:12px}
+    .skiff-btn{min-height:36px}
+    .skiff-btn.sm{min-height:30px}
+    .skiff-icon-btn{width:34px;height:34px;min-height:34px}
+    .skiff-icon-btn.mini{width:28px;height:28px;min-height:28px}
 }
 @media (max-width:639px){
-    .skiff-backdrop{align-items:flex-end;padding:12px 10px max(12px,env(safe-area-inset-bottom))}
-    .skiff-modal{width:100%;max-height:88dvh;border-radius:22px}
+    .skiff-backdrop{align-items:center;justify-content:center;padding:14px 12px}
+    .skiff-modal{width:100%;height:min(76dvh,660px);max-height:84dvh;border-radius:22px}
     .skiff-header{padding:12px 14px 8px}
     .skiff-nav-wrap{padding:0 14px 10px}
     .skiff-main{padding:0 14px 12px}
@@ -390,7 +473,7 @@ const css=`
 }
 @media (max-height:500px){
     .skiff-backdrop{align-items:center;padding:8px}
-    .skiff-modal{max-height:94dvh;border-radius:18px}
+    .skiff-modal{height:90dvh;max-height:94dvh;border-radius:18px}
     .skiff-header{padding:8px 14px 6px}
     .skiff-nav-wrap{padding:0 14px 8px}
     .skiff-main{padding:0 14px 8px;gap:8px}
@@ -421,8 +504,8 @@ function input(p,placeholder,value='') {
     return i;
 }
 
-function choice(p,name,options,current,change) {
-    const s=tag(p,'select','','skiff-select');
+function choice(p,name,options,current,change,cls='') {
+    const s=tag(p,'select','','skiff-select'+(cls?' '+cls:''));
     s.setAttribute('aria-label',name);
     for(const [value,title] of Object.entries(options)) tag(s,'option',title).value=value;
     s.value=current;
@@ -484,6 +567,81 @@ function switcher(parent,state,k,name,desc,options) {
     }
 }
 
+function renderHealthDetails(parent,stats,s) {
+    const d=stats.detail;
+    if(!d) return;
+    const details=tag(parent,'details','','skiff-detail');
+    details.open=!!s.detailOpen;
+    details.ontoggle=()=>{s.detailOpen=details.open;};
+    const sum=tag(details,'summary','','skiff-detail-sum');
+    const sumLeft=tag(sum,'span','','skiff-title-line');
+    sumLeft.append(icon('layers',14));
+    tag(sumLeft,'span','查看体检明细');
+    tag(sum,'span',`扫描 ${d.scanMs}ms · 隐藏 ${d.hiddenNodes}`,'skiff-pill neutral');
+
+    const body=tag(details,'div','','skiff-detail-body');
+
+    if(d.regions?.length) {
+        const sec=tag(body,'div','','skiff-detail-sec');
+        tag(sec,'div','DOM 节点占用分布','skiff-detail-heading');
+        for(const r of d.regions) {
+            const item=tag(sec,'div','','skiff-bar-item');
+            const head=tag(item,'div','','skiff-bar-head');
+            tag(head,'span',r.label===r.target?r.label:`${r.label} (${r.target})`,'skiff-bar-name');
+            tag(head,'span',`${r.nodes} · ${r.pct}%`,'skiff-bar-num');
+            const track=tag(item,'div','','skiff-bar-track');
+            const fill=tag(track,'div','','skiff-bar-fill');
+            fill.style.width=Math.max(4,Math.min(100,r.pct))+'%';
+        }
+    }
+
+    if(d.heavyItems?.length||d.filterHotspots?.length) {
+        const sec=tag(body,'div','','skiff-detail-sec');
+        tag(sec,'div','背景滤镜与重模糊来源','skiff-detail-heading');
+        for(const h of d.heavyItems||[]) {
+            const kv=tag(sec,'div','','skiff-kv-row');
+            tag(kv,'span',h.target,'skiff-code');
+            tag(kv,'span',`blur ${h.blurPx}px · ${h.visible?'可见':'隐藏'}`,'skiff-pill danger');
+        }
+        for(const f of (d.filterHotspots||[]).slice(0,5)) {
+            const kv=tag(sec,'div','','skiff-kv-row');
+            tag(kv,'span',f.target,'skiff-code');
+            tag(kv,'span',`×${f.count} · 最高 ${f.maxBlur}px`,'skiff-bar-num');
+        }
+    }
+
+    if(d.largeTextItems?.length||d.imageItems?.length) {
+        const sec=tag(body,'div','','skiff-detail-sec');
+        tag(sec,'div','超长文本与超清原图','skiff-detail-heading');
+        for(const t of d.largeTextItems||[]) {
+            const kv=tag(sec,'div','','skiff-kv-row');
+            tag(kv,'span',`${t.parent} > ${t.target}`,'skiff-code');
+            tag(kv,'span',`${t.chars} 字`,'skiff-pill warn');
+        }
+        for(const img of d.imageItems||[]) {
+            const kv=tag(sec,'div','','skiff-kv-row');
+            tag(kv,'span',img.target,'skiff-code');
+            tag(kv,'span',`${img.natural} → ${img.displayWidth}px`,'skiff-pill warn');
+        }
+    }
+
+    const evs=s.events?.()||[];
+    const longTasks=evs.filter(e=>e.type==='long');
+    const spikes=evs.filter(e=>e.type==='growth');
+    const latSec=tag(body,'div','','skiff-detail-sec');
+    tag(latSec,'div','延迟与合成层开销','skiff-detail-heading');
+    const rows=[
+        ['活跃 CSS 动画 / will-change 层',`${d.animated} 动画 · ${d.willChange} 合成层`],
+        ['主线程长任务（>100ms）',longTasks.length?`${longTasks.length} 次 · 最长 ${Math.max(...longTasks.map(e=>e.value||0))}ms`:(s.p.box?'本次暂无':'开启黑匣子后记录')],
+        ['DOM 突增峰值（≥500 节点）',spikes.length?`${spikes.length} 次 · 最高 +${Math.max(...spikes.map(e=>e.value||0))}`:(s.p.spikes?'本次暂无':'开启突增监控后记录')],
+    ];
+    for(const [k,v] of rows) {
+        const kv=tag(latSec,'div','','skiff-kv-row');
+        tag(kv,'span',k,'skiff-bar-name');
+        tag(kv,'span',v,'skiff-bar-num');
+    }
+}
+
 function health(main,s) {
     if(s.crash.length) {
         const alert=tag(main,'div','','skiff-banner danger');
@@ -491,7 +649,7 @@ function health(main,s) {
         const body=tag(alert,'div','','skiff-banner-body');
         tag(body,'div','检测到上次会话异常中断','skiff-row-title');
         tag(body,'div','最后 15 秒记录 · '+s.crash.map(e=>e.type+(e.value?' '+e.value:'')).join(' / '),'skiff-row-desc');
-        button(alert,'复制报告',s.copy,'sm');
+        button(alert,'复制 AI 报告',s.copy,'sm');
     }
 
     const c=tag(main,'article','','skiff-card');
@@ -505,21 +663,21 @@ function health(main,s) {
         badge.append(icon(risk.ico,13));
         tag(badge,'span',risk.label);
     }
-    tag(left,'p',s.stats?'本次快照已完成，可按下方建议按需开启优化。':'按需扫描当前页面节点与渲染开销，默认不驻留后台。','skiff-card-sub');
+    tag(left,'p',s.stats?'已定位节点占用与滤镜来源，可展开明细或复制发给 AI 诊断。':'按需扫描当前页面节点占用、重模糊与渲染开销，不驻留后台。','skiff-card-sub');
 
     const actions=tag(hero,'div','','skiff-hero-actions');
     const scanBtn=button(actions,'开始体检',s.scan,'primary');
     scanBtn.prepend(icon('scan',14));
-    const copyBtn=button(actions,'复制报告',s.copy);
+    const copyBtn=button(actions,'复制 AI 报告',s.copy);
     copyBtn.prepend(icon('copy',14));
 
     if(s.stats) {
         const a=s.stats;
         const grid=tag(c,'div','','skiff-metrics');
         const metrics=[
-            ['DOM 节点',String(a.nodes),''],
-            ['背景滤镜',String(a.filters),''],
-            ['重模糊项',String(a.heavy),a.heavy?'超过 12px 模糊':''],
+            ['DOM 节点',String(a.nodes),a.detail?.regions?.[0]?`最高 ${a.detail.regions[0].label} ${a.detail.regions[0].pct}%`:''],
+            ['背景滤镜',String(a.filters),a.detail?.filterHotspots?.[0]?`最多 ${a.detail.filterHotspots[0].target}`:''],
+            ['重模糊项',String(a.heavy),a.heavy?'超过 12px 高斯模糊':''],
             ['超长文本与大图',String(a.largeText+a.images),(a.largeText||a.images)?`文本 ${a.largeText} · 大图 ${a.images}`:''],
         ];
         for(const [labelText,val,sub] of metrics) {
@@ -528,20 +686,21 @@ function health(main,s) {
             tag(m,'div',labelText,'skiff-metric-label');
             if(sub) tag(m,'div',sub,'skiff-metric-sub');
         }
+        renderHealthDetails(c,a,s);
         const hasQuick=a.heavy||a.largeText||a.nodes>6000||a.images;
         if(hasQuick) {
             const quick=tag(c,'div','','skiff-quick-bar');
             if(a.heavy) button(quick,'限制重模糊',()=>s.set('blurGuard','cap'),'sm');
-            if(a.largeText) button(quick,'折叠其他开场',()=>s.set('altGreetingsGuard',true),'sm');
-            if(a.nodes>6000) button(quick,'减少动效',()=>s.set('reduceMotion',true),'sm');
+            if(a.largeText) button(quick,'开场白按需折叠',()=>s.set('altGreetingsGuard',true),'sm');
+            if(a.nodes>6000) button(quick,'精简界面动效',()=>s.set('reduceMotion',true),'sm');
             if(a.images) tag(quick,'span','检测到超清原图，建议压缩后再导入','skiff-card-sub');
         }
     }
 
     const log=card(main,'闪退黑匣子');
     const list=tag(log,'div','','skiff-list');
-    switcher(list,s,'box','记录会话','最多保留 30 条，仅记录事件类别、时间与计数。');
-    switcher(list,s,'spikes','记录 DOM 突增','需先开启会话记录，单批新增 ≥ 500 个节点时记数。');
+    switcher(list,s,'box','异常会话记录','本地环形留存最近 30 条关键事件与长任务，用于排查闪退原因。');
+    switcher(list,s,'spikes','页面突增监控','需先开启会话记录；单次批量新增 ≥ 500 个节点时记录峰值。');
 }
 
 function guards(main,s) {
@@ -554,11 +713,31 @@ function guards(main,s) {
     }
     const c=card(main,'渲染与触控');
     const list=tag(c,'div','','skiff-list');
-    switcher(list,s,'blurGuard','重模糊降级','处理浮层中超过 12px 的背景模糊，保护聊天区与编辑器。',{off:'关闭',cap:'限制至 10px',disable:'禁用重模糊'});
-    switcher(list,s,'iosTileWake','瓦片唤醒','大遮罩关闭后短暂提示聊天层重新合成，适合 iOS 白块。');
-    switcher(list,s,'altGreetingsGuard','折叠其他开场','逐条展开多开场文本框并限制滚动传递，不改内容。');
-    switcher(list,s,'preventZoom','防输入放大','触屏聚焦小字号输入框时临时调整至 16px。');
-    switcher(list,s,'reduceMotion','低功耗动效','缩短按钮、抽屉图标与提示的过渡动画。');
+    switcher(list,s,'blurGuard','重度毛玻璃降级','限制浮层中超过 12px 的高斯模糊，减轻 GPU 合成压力，不影响聊天区与编辑器。',{off:'关闭',cap:'限制至 10px',disable:'禁用重模糊'});
+    switcher(list,s,'iosTileWake','防白屏重绘','大型弹窗关闭后触发轻量化画面重绘，缓解 iOS 滚动或切屏后聊天区出现空白块。');
+    switcher(list,s,'altGreetingsGuard','开场白按需折叠','多开场白编辑区默认逐条收起并隔离滚动，减少长文本卡顿，不改动原文。');
+    switcher(list,s,'preventZoom','输入防自动放大','触屏聚焦小字号输入框时临时补齐至 16px，避免 iOS 自动缩放页面。');
+    switcher(list,s,'reduceMotion','精简界面动效','缩短按钮、抽屉与提示条的过渡动画时长，提升低电量或长会话响应速度。');
+    const editor=card(main,'移动端长文本');
+    switcher(editor,s,'mobileEditor','长文本编辑增强','触屏或窄屏编辑预设、世界书和角色卡时提供选区工具。');
+    if(s.p.mobileEditor) {
+        switcher(editor,s,'editorMode','编辑空间','全屏方式也可从编辑工具栏手动进入。',{fold:'自动折叠头部',focus:'手动进入全屏'});
+        for(const [key,title] of [['editorAllow','白名单 CSS 选择器'],['editorDeny','黑名单 CSS 选择器']]) {
+            const r=tag(editor,'div','','skiff-row');
+            const field=tag(r,'input','','skiff-input');
+            field.placeholder=title;
+            field.setAttribute('aria-label',title);
+            field.maxLength=500;
+            field.value=s.p[key];
+            button(r,'应用',()=>{
+                const value=field.value.trim();
+                try { if(value) document.querySelector(value); }
+                catch { s.tell('CSS 选择器格式无效'); return; }
+                s.set(key,value);
+            });
+        }
+    }
+
 }
 
 const priority={normal:'常规',first:'优先检查',skip:'跳过检查'};
@@ -581,73 +760,159 @@ function manager(main,s,native) {
         button(act,'跳过忽略组检查',()=>s.check(false),'sm');
         if(s.busy) button(act,'停止',s.cancel,'danger-ghost sm');
     }
+
+    const toolbar=tag(c,'div','','skiff-toolbar');
+    toolbar.style.marginTop='8px';
+    const searchWrap=tag(toolbar,'div','','skiff-search-wrap');
+    searchWrap.append(icon('search',14));
+    const search=input(searchWrap,'搜索扩展或分组',s.query);
     if(p.groupsOn) {
+        const batchBtn=button(toolbar,s.batchMode?`已选 ${s.selected.size} 项`:'批量分组',()=>{
+            s.batchMode=!s.batchMode;
+            if(!s.batchMode) s.selected.clear();
+            s.draw();
+        },s.batchMode?'soft-active sm':'sm');
+        if(!s.batchMode) batchBtn.prepend(icon('layers',13));
+        const addToggle=button(toolbar,'新建分组',()=>{
+            s.addingGroup=!s.addingGroup;
+            s.draw();
+        },s.addingGroup?'soft-active sm':'sm');
+        addToggle.prepend(icon('plus',13));
+    }
+
+    if(p.groupsOn&&s.addingGroup) {
         const add=tag(c,'div','','skiff-row skiff-row-wrap');
-        const field=input(add,'新分组名称');
+        add.style.marginTop='6px';
+        const field=input(add,'输入新分组名称');
         button(add,'创建',()=>{
             const name=label(field.value);
             if(!name||p.groups.some(g=>g.name===name)||p.groups.length>=64) return s.tell('名称无效、重复或已达 64 组');
             p.groups.push({name,policy:'normal',folded:false});
+            s.addingGroup=false;
             s.save();
-        },'sm');
+        },'primary sm');
     }
 
-    const searchWrap=tag(c,'div','','skiff-search-wrap');
-    searchWrap.append(icon('search',14));
-    const search=input(searchWrap,'搜索扩展或分组',s.query);
     const area=tag(c,'div');
     search.oninput=()=>{s.query=search.value;draw();};
 
     function draw() {
         area.replaceChildren();
-        if(!s.list.size) tag(area,'div','请打开宿主的管理扩展窗口以识别第三方扩展。','skiff-empty');
         const view=s.view();
+        const buckets=organize(s.list.keys(),view,s.query);
+        const visibleIds=buckets.flatMap(b=>b.items.map(x=>x.id));
+
+        if(p.groupsOn&&s.batchMode) {
+            const batch=tag(area,'div','','skiff-batch-bar');
+            const top=tag(batch,'div','','skiff-batch-top');
+            tag(top,'span',`批量归组 · 已选 ${s.selected.size} / ${visibleIds.length} 项`,'skiff-row-title');
+            const topOps=tag(top,'div','','skiff-row-actions');
+            button(topOps,s.selected.size===visibleIds.length&&visibleIds.length?'取消全选':'全选当前',()=>{
+                if(s.selected.size===visibleIds.length) s.selected.clear();
+                else for(const id of visibleIds) s.selected.add(id);
+                s.draw();
+            },'sm');
+            button(topOps,'完成',()=>{s.batchMode=false;s.selected.clear();s.draw();},'primary sm');
+
+            const chips=tag(batch,'div','','skiff-batch-chips');
+            tag(chips,'span','一键移入：','skiff-row-desc');
+            const targetsList=[...view.groups.map(g=>[g.name,g.name]),['','未分组']];
+            for(const [val,title] of targetsList) {
+                const chip=tag(chips,'button',title,'skiff-chip');
+                chip.type='button';
+                chip.onclick=()=>{
+                    if(!s.selected.size) return s.tell('请先点选要归组的扩展');
+                    for(const id of s.selected) assign(p,id,{group:val});
+                    const moved=s.selected.size;
+                    s.selected.clear();
+                    s.save();
+                    s.tell(`已将 ${moved} 项移入「${title}」`);
+                };
+            }
+        }
+
+        if(!s.list.size) tag(area,'div','请打开宿主的管理扩展窗口以识别第三方扩展。','skiff-empty');
         const choices=Object.fromEntries([['','未分组'],...view.groups.map(g=>[g.name,g.name])]);
-        organize(s.list.keys(),view,s.query).forEach(({name,items,folded,policy},i)=>{
+
+        buckets.forEach(({name,items,folded,policy},i)=>{
             const g=p.groups[i];
-            const bar=tag(area,'div','','skiff-group-bar');
-            const title=(name||'未分组')+' · '+items.length;
+            const gCard=tag(area,'div','','skiff-group-card');
+            const head=tag(gCard,'div','','skiff-group-head');
             if(name) {
-                const foldBtn=tag(bar,'button','','skiff-group-toggle');
+                const foldBtn=tag(head,'button','','skiff-group-toggle');
                 foldBtn.type='button';
                 foldBtn.append(icon(folded?'chevRight':'chevDown',14));
-                tag(foldBtn,'span',title);
+                tag(foldBtn,'span',name);
+                tag(foldBtn,'span',String(items.length),'skiff-pill neutral');
                 foldBtn.onclick=()=>{g.folded=!folded;s.save();};
-                const ops=tag(bar,'div','','skiff-row-actions');
-                if(p.checks) choice(ops,'组检查策略',priority,policy,v=>{g.policy=v;s.save();});
-                for(const d of [-1,1]) if(p.groups[i+d])
-                    button(ops,d===1?'下移':'上移',()=>{p.groups.splice(i+d,0,...p.groups.splice(i,1));s.save();},'sm');
-                button(ops,'解散',()=>{
+
+                const ops=tag(head,'div','','skiff-row-actions');
+                if(p.checks) choice(ops,'组检查策略',priority,policy,v=>{g.policy=v;s.save();},'pill');
+                if(p.groups[i-1]) {
+                    const upBtn=tag(ops,'button','','skiff-icon-btn mini');
+                    upBtn.type='button';upBtn.setAttribute('aria-label','上移');upBtn.title='上移';
+                    upBtn.append(icon('up',13));
+                    upBtn.onclick=()=>{p.groups.splice(i-1,0,...p.groups.splice(i,1));s.save();};
+                }
+                if(p.groups[i+1]) {
+                    const dnBtn=tag(ops,'button','','skiff-icon-btn mini');
+                    dnBtn.type='button';dnBtn.setAttribute('aria-label','下移');dnBtn.title='下移';
+                    dnBtn.append(icon('down',13));
+                    dnBtn.onclick=()=>{p.groups.splice(i+1,0,...p.groups.splice(i,1));s.save();};
+                }
+                const delBtn=tag(ops,'button','','skiff-icon-btn mini danger');
+                delBtn.type='button';delBtn.setAttribute('aria-label','解散');delBtn.title='解散分组';
+                delBtn.append(icon('trash',13));
+                delBtn.onclick=()=>{
                     p.groups.splice(i,1);
                     for(const e of p.entries) if(e.group===name) e.group='';
                     s.save();
-                },'danger-ghost sm');
+                };
             } else {
-                tag(bar,'span',title,'skiff-group-toggle');
+                const labelWrap=tag(head,'span','','skiff-group-toggle');
+                tag(labelWrap,'span','未分组');
+                tag(labelWrap,'span',String(items.length),'skiff-pill neutral');
             }
-            if(!folded||s.query) for(const {id,policy:itemPolicy,effective} of items) {
-                const r=tag(area,'div','','skiff-row skiff-row-wrap');
-                const info=tag(r,'div','','skiff-row-info');
-                tag(info,'div',id,'skiff-row-title');
-                const sub=[p.checks?priority[effective]:'',s.results.get(id)].filter(Boolean).join(' · ');
-                if(sub) tag(info,'div',sub,'skiff-row-desc');
-                const ops=tag(r,'div','','skiff-row-actions');
-                if(s.results.get(id)?.includes('原生面板')) {
-                    const target=nativeTarget(id);
-                    if(target) {
-                        const action=target.querySelector('.btn_update');
-                        if(action) button(ops,'打开原生更新操作',()=>action.click(),'sm');
-                        button(ops,'定位原生操作',()=>{
-                            target.scrollIntoView({block:'center',behavior:'instant'});
-                            const control=target.querySelector('.btn_update,button,input');
-                            control?.focus({preventScroll:true});
-                            s.tell('已定位 '+id+'，请在原生面板检查或确认更新。');
-                        },'sm');
+
+            if((!folded||s.query)&&items.length) {
+                const listBox=tag(gCard,'div','','skiff-group-items');
+                for(const {id,policy:itemPolicy,effective} of items) {
+                    const isSel=s.batchMode&&s.selected.has(id);
+                    const r=tag(listBox,'div','','skiff-ext-row'+(s.batchMode?' is-selectable':'')+(isSel?' is-selected':''));
+                    if(s.batchMode) {
+                        const circle=tag(r,'span','','skiff-check-circle'+(isSel?' is-on':''));
+                        circle.append(icon('check',12));
+                        r.onclick=()=>{
+                            if(s.selected.has(id)) s.selected.delete(id);
+                            else s.selected.add(id);
+                            s.draw();
+                        };
+                    }
+                    const info=tag(r,'div','','skiff-row-info');
+                    tag(info,'div',id,'skiff-row-title');
+                    const sub=[p.checks?priority[effective]:'',s.results.get(id)].filter(Boolean).join(' · ');
+                    if(sub) tag(info,'div',sub,'skiff-row-desc');
+
+                    if(!s.batchMode) {
+                        const ops=tag(r,'div','','skiff-row-actions');
+                        if(s.results.get(id)?.includes('原生面板')) {
+                            const target=nativeTarget(id);
+                            if(target) {
+                                const action=target.querySelector('.btn_update');
+                                if(action) button(ops,'打开原生更新操作',()=>action.click(),'sm');
+                                button(ops,'定位原生操作',()=>{
+                                    target.scrollIntoView({block:'center',behavior:'instant'});
+                                    const control=target.querySelector('.btn_update,button,input');
+                                    control?.focus({preventScroll:true});
+                                    s.tell('已定位 '+id+'，请在原生面板检查或确认更新。');
+                                },'sm');
+                            }
+                        }
+                        function update(patch){assign(p,id,patch);s.save();}
+                        if(p.groupsOn) choice(ops,id+' 分组',choices,name,v=>update({group:v}),'pill');
+                        if(p.checks) choice(ops,id+' 检查策略',priority,itemPolicy,v=>update({policy:v}),'pill');
                     }
                 }
-                function update(patch){assign(p,id,patch);s.save();}
-                if(p.groupsOn) choice(ops,id+' 分组',choices,name,v=>update({group:v}));
-                if(p.checks) choice(ops,id+' 检查策略',priority,itemPolicy,v=>update({policy:v}));
             }
         });
     }
@@ -664,7 +929,7 @@ function notices(main,s) {
         const r=tag(list,'div','','skiff-row skiff-row-wrap');
         tag(r,'div',rule.keyword,'skiff-row-info skiff-row-title');
         const ops=tag(r,'div','','skiff-row-actions');
-        choice(ops,'策略',modes,rule.policy,v=>{rule.policy=v;s.save();});
+        choice(ops,'策略',modes,rule.policy,v=>{rule.policy=v;s.save();},'pill');
         button(ops,'移除',()=>{rules.splice(i,1);s.save();},'danger-ghost sm');
     });
     const add=tag(list,'div','','skiff-row skiff-row-wrap');
